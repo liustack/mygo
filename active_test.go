@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/surface"
@@ -151,5 +152,33 @@ func TestWindowActiveKept(t *testing.T) {
 	kept.SetActiveAppearance(false)
 	if active(kept) {
 		t.Error("active after SetActiveAppearance(false)")
+	}
+}
+
+// TestWindowActiveFocusNeverComes checks a window shown to take the
+// keyboard that the system does not give it, as the user goes on in another
+// app: it is drawn inactive a moment later, and active once it has the
+// keyboard after all.
+func TestWindowActiveFocusNeverComes(t *testing.T) {
+	was := onMainValue(func() time.Duration { d := focusWait; focusWait = 10 * time.Millisecond; return d })
+	defer onMain(func() { focusWait = was })
+	content := &activeContent{}
+	w, fw := testWindow(t, WindowOptions{Content: content})
+	taken, ft := testWindow(t, WindowOptions{})
+	onMain(ft.Focus)
+	for deadline := time.Now().Add(5 * time.Second); active(w); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("a window the keyboard never came to stays drawn active")
+		}
+	}
+	if !active(taken) {
+		t.Error("the window with the keyboard is not drawn active")
+	}
+	onMain(func() { ft.Blur(); fw.Focus() })
+	if !active(w) {
+		t.Error("the keyboard came, not active")
+	}
+	if got := onMainValue(func() []bool { return content.changes }); len(got) != 2 || got[0] || !got[1] {
+		t.Errorf("the content heard %v, want [false true]", got)
 	}
 }
