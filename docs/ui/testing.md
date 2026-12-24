@@ -64,10 +64,11 @@ send input at explicit `ui.Point` coordinates, whatever is there.
   `tt.Wheel(p, dx, dy, precise, mods)` (precise DIPs or mouse wheel lines
   of 40 DIPs each), `tt.SendScroll(p, ev)` (a `ScrollEvent` as the
   platform sends it, its `Phase` and `Momentum` too, to play a touchpad's
-  gesture from `ScrollBegan` to `ScrollEnded`), and `tt.Pinch(p, scale)`.
+  gesture from `ScrollBegan` to `ScrollEnded`, which bounces past the
+  content's ends in tests run on macOS), and `tt.Pinch(p, scale)`.
 - **Touch.** `tt.FingerDown(p)`, `tt.FingerMove(p)`, `tt.FingerUp(p)`,
   `tt.FingerCancel()` (panning, flinging and overscroll, as on phones),
-  `tt.FingersMoving()` (whether a fling or bounce is still running),
+  `tt.FingersMoving()` (whether a fling or bounce, a touchpad's too, is still running),
   `tt.EditMenu()` and `tt.Magnifier()` (the system's edit menu over a
   text a finger edits, and its magnifier as a finger drags a handle), and
   `tt.Touch(id, phase, p)` for multi-touch `OnTouch` handlers.

@@ -331,6 +331,11 @@ type engine struct {
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
+	// wheelTime is when it scrolled, in milliseconds of the platform's
+	// clock, 0 where it does not tell, and wheelSwipe that it may be a
+	// swipe between pages (SurfaceEvent).
+	wheelTime  float64
+	wheelSwipe bool
 	// keyUps are the OnKeyUp handlers, by element, and onChange the
 	// OnChange ones.
 	keyUps    map[nodeID]func(KeyEvent) bool
@@ -415,6 +420,9 @@ type engine struct {
 	// Exit transition, so depart/For must check leave instead of retiring
 	// directly.
 	hasExit bool
+	// elastic takes what a touchpad scrolls past its ends (elastic.go),
+	// from its first gesture on the platforms that do.
+	elastic elasticScroller
 	// wheels are the notches of a mouse wheel on their way (wheel.go).
 	wheels []wheelGlide
 	// ahead says the frame asked for the next already (frameAhead).
@@ -1091,6 +1099,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	if e.touch != nil {
 		e.fingersMove = e.touch.tick(now)
+	}
+	if e.elastic != nil {
+		e.fingersMove = e.elastic.tick(now) || e.touch != nil && e.fingersMove
 	}
 	if len(e.wheels) > 0 {
 		e.glideWheels(now)

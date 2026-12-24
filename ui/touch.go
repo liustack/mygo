@@ -158,11 +158,12 @@ func (el Element) OnLongPress(fn func()) Element {
 	return el
 }
 
-// AlwaysBounce lets a finger pull a scroll container or List past its ends
-// along the axes it scrolls even when the content fits. It bounces on iOS
-// and stretches on Android. It has no effect on systems without overscroll.
+// AlwaysBounce lets a finger, or on macOS a touchpad, pull a scroll
+// container or List past its ends along the axes it scrolls even when the
+// content fits. It bounces on iOS and macOS and stretches on Android. It has
+// no effect on systems without overscroll.
 func (el Element) AlwaysBounce() Element {
-	if id := el.node(); id != 0 && overscrollKind != overscrollNone {
+	if id := el.node(); id != 0 && (overscrollKind != overscrollNone || newElastic != nil) {
 		el.c.e.touchOf(id).alwaysBounce = true
 	}
 	return el
@@ -1320,13 +1321,35 @@ func (f *fingers) showOver(id nodeID, o *overState) {
 // rubberband is how far content shows past its end for a finger d past
 // it, on a band dim long: UIKit's (1 - 1/(d·c/dim + 1))·dim.
 func rubberband(d, dim float32) float32 {
+	return band(d, dim, bandTouch)
+}
+
+// bandTouch is how far content goes past its end under a finger, as the
+// coefficient of its rubber band (band).
+const bandTouch = 0.55
+
+// band is how far content shows past its end for a pull of d past it, on a
+// rubber band dim long that gives as c says, and bandPull its inverse, the
+// pull that shows over.
+func band(d, dim, c float32) float32 {
 	if dim <= 0 {
 		return 0
 	}
-	const c = 0.55
 	a := abs32(d)
 	r := (1 - 1/(a*c/dim+1)) * dim
 	if d < 0 {
+		return -r
+	}
+	return r
+}
+
+func bandPull(over, dim, c float32) float32 {
+	a := abs32(over)
+	if dim <= 0 || a >= dim*0.999 {
+		return over
+	}
+	r := dim / c * (1/(1-a/dim) - 1)
+	if over < 0 {
 		return -r
 	}
 	return r
@@ -1343,8 +1366,7 @@ func (o *overState) bandSlope(axis int, e *engine, id nodeID) float32 {
 	if dim <= 0 {
 		return 0
 	}
-	const c = 0.55
-	k := abs32(o.raw[axis])*c/dim + 1
+	k := abs32(o.raw[axis])*bandTouch/dim + 1
 	return 1 / (k * k)
 }
 
@@ -1354,17 +1376,7 @@ func (f *fingers) rawFor(id nodeID, axis int, over float32) float32 {
 	if axis == 1 && over <= 0 && f.swipes(id) {
 		return over / swipeDragRate
 	}
-	dim := f.bandDim(id, axis)
-	a := abs32(over)
-	if dim <= 0 || a >= dim*0.999 {
-		return over
-	}
-	const c = 0.55
-	r := dim / c * (1/(1-a/dim) - 1)
-	if over < 0 {
-		return -r
-	}
-	return r
+	return bandPull(over, f.bandDim(id, axis), bandTouch)
 }
 
 // startBounce has overscrolled content spring back to its ends from where

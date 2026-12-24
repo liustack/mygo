@@ -121,10 +121,22 @@ on iOS / yield on Android). Unchanged children that move by whole device
 pixels during scrolling replay their painted ops translated rather than
 repainting.
 
-With `AlwaysBounce()`, a finger can pull a scroll container (vertical,
-horizontal, or both) or a virtual [list](list.md) past its ends along
-the axes it scrolls even when the content fits. The content bounces on
-iOS and stretches on Android. On systems without overscroll, the option
+On macOS a touchpad takes the content past its ends too, as the system's
+scroll views do: it follows the fingers less and less far, momentum
+reaching an end goes past it by as much as it is fast, and it springs
+back. Fingers coming down on it meanwhile hold it where it shows. A
+gesture and its momentum stay with the container they scroll, whatever
+comes under the pointer: one that begins at the end of an inner container
+scrolls what is around it. It needs the gesture's phases (below), so a
+mouse's wheel stops at the ends. Reduce Motion leaves it, as the system
+does. The offsets an app reads (`ScrollState`) stay within the content.
+A text area, and a view that scrolls itself (`OnScroll`), stop at their
+ends.
+
+With `AlwaysBounce()`, a finger or a touchpad can pull a scroll container
+(vertical, horizontal, or both) or a virtual [list](list.md) past its ends
+along the axes it scrolls even when the content fits. The content bounces
+on iOS and macOS and stretches on Android. On systems without overscroll, the option
 has no effect and a short inner view still leaves the drag to its
 parent.
 

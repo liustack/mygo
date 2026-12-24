@@ -255,9 +255,10 @@ type nodeExt struct {
 	// rules are the lines drawn for it (Element.Dividers, Element.Debug,
 	// rules.go).
 	rules *nodeRules
-	// overX and overY move what it holds past its ends, as a finger pulls
-	// it there and it springs back (touch.go): its own offset, which
-	// clamping to its content leaves alone, and a virtual container's too.
+	// overX and overY move what it holds past its ends, as a finger or a
+	// touchpad pulls it there and it springs back (touch.go, elastic.go):
+	// its own offset, which clamping to its content leaves alone, and a
+	// virtual container's too.
 	overX, overY float32
 	// touch is what it does with fingers beyond presses (touch.go); fx
 	// the effect it paints through (Element.Effect, effect.go).

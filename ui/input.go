@@ -514,6 +514,10 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.setMods(Modifiers(ev.Mods))
 		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
 			Precise: ev.Precise, Momentum: ev.Momentum, Phase: ScrollPhase(ev.Phase), Mods: Modifiers(ev.Mods)}
+		e.wheelTime, e.wheelSwipe = ev.Time, ev.Swipe
+		if e.elastic == nil && newElastic != nil && ev.Phase == platform.ScrollBegan {
+			e.elastic = newElastic(e)
+		}
 		took, sideways := e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
 		if ev.Swipe {
 			// A touchpad's swipe between pages goes on where nothing took
@@ -1669,6 +1673,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 	if e.mods&Shift != 0 && dx == 0 {
 		dx, dy = dy, 0
 	}
+	if e.elastic != nil && precise {
+		e.elastic.follow(p, dx, dy)
+	}
 	// What is disabled takes none of it; what is around it does.
 	hit := e.aroundDisabled(e.deepHit(p))
 	// From the innermost element out, the first handler to take it: one
@@ -1684,6 +1691,11 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 			if took {
 				return true, true
 			}
+		}
+	}
+	if e.elastic != nil && precise {
+		if took, sideways, ok := e.elastic.scroll(hit, dx, dy); ok {
+			return took, sideways
 		}
 	}
 	for id := hit; id != 0; id = e.n(id).parent {

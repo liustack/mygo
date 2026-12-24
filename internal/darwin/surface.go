@@ -992,7 +992,7 @@ func scrollWheel(s *surface, ev id) {
 	swipe := s.swipe.swiping(phase)
 	mods := eventMods(ev)
 	taken := s.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: x, Y: y, DX: -dx, DY: -dy, Precise: precise, Momentum: momentum, Swipe: swipe,
-		Phase: s.gesture.phase(phase), Mods: mods})
+		Phase: s.gesture.phase(phase), Time: msgFloat(ev, sel("timestamp")) * 1000, Mods: mods})
 	if !swipe {
 		return
 	}

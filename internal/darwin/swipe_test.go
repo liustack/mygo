@@ -166,6 +166,8 @@ func TestScrollPhase(t *testing.T) {
 	purego.RegisterLibFunc(&createScroll, libCG, "CGEventCreateScrollWheelEvent")
 	var setInt func(uintptr, uint32, int64)
 	purego.RegisterLibFunc(&setInt, libCG, "CGEventSetIntegerValueField")
+	var setTime func(uintptr, uint64)
+	purego.RegisterLibFunc(&setTime, libCG, "CGEventSetTimestamp")
 	var release func(uintptr)
 	purego.RegisterLibFunc(&release, libCG, "CFRelease")
 	// A scroll of a touchpad: kCGScrollPhase (99) or kCGMomentumScrollPhase
@@ -199,6 +201,7 @@ func TestScrollPhase(t *testing.T) {
 					setInt(cg, 99, st.phase)
 					setInt(cg, 123, st.momentum)
 				}
+				setTime(cg, 5_000_000_000) // nanoseconds
 				ev := send(class("NSEvent"), "eventWithCGEvent:", cg)
 				release(cg)
 				scrollWheel(s, ev)
@@ -227,6 +230,10 @@ func TestScrollPhase(t *testing.T) {
 		}
 		if !evs[4].Momentum {
 			t.Errorf("momentum = %+v, want Momentum", evs[4])
+		}
+		// How fast it went tells by when the events were, not when they came.
+		if evs[2].Time != 5000 || evs[4].Time != 5000 {
+			t.Errorf("a move and momentum at %v and %v ms, want 5000", evs[2].Time, evs[4].Time)
 		}
 		check("fingers resting and lifting", play(step{phase: mayBegin}, step{phase: cancelled}), platform.ScrollBegan, platform.ScrollCanceled)
 		check("a gesture without may begin", play(step{phase: began, dy: 5}, step{phase: changed, dy: 5}, step{phase: cancelled}),

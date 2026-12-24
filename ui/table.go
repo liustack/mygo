@@ -219,7 +219,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 		rows.v.role = RoleRow
 		t.list = rows.id
 		t.order()
-		t.side = &sideScroll{rowW: t.leastW, pinned: t.frozenW, moved: func() { e.mark(t.head.holder, dirtyWindow|dirtyPaint|dirtyAccess) }}
+		t.side = &sideScroll{rowW: t.leastW, pinned: t.frozenW, head: t.head.holder, moved: func() { e.mark(t.head.holder, dirtyWindow|dirtyPaint|dirtyAccess) }}
 		rows.v.side = t.side
 		t.rowsW = func() float32 { return rows.v.w }
 		rows.v.laidRow = func(r *vrow[T, K]) {

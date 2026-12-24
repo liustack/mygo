@@ -4467,7 +4467,10 @@ closed window is retained.
   custom title bars (`TitleBar`, `DragWindow`, `MaximizeButton`), file and
   native data drops/drags (`ui/drop.go`, `ui/dragdrop.go`), multi-touch
   (`ui/touches.go`), phone scroll/fling/rubber-band physics (`ui/touch.go`,
-  linked only on iOS/Android/js via `ui/touch_mobile.go`).
+  linked only on iOS/Android/js via `ui/touch_mobile.go`), a touchpad's
+  bounce past the ends of scroll containers (`ui/elastic.go`, linked only
+  on macOS via `ui/elastic_darwin.go`: AppKit's own band and spring, which
+  `TestElasticAsAppKit` compares with its private functions).
 - **The inspector** (`ui/inspector.go`, `inspector_panel.go`,
   `inspector_style.go`, `inspector_values.go`, `inspector_overlay.go`;
   docs/ui/inspector.md), as Chrome's developer tools. A window whose

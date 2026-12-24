@@ -331,6 +331,21 @@ func scrollThumb(pos, track, view, content, offset, minLength, maxLengthRatio, i
 	return pos + inset + at, thumb
 }
 
+// squeezedThumb returns a thumb at an end of its track while the content
+// shows over past that end, before it under 0 and after it above: shorter
+// by the part of the view that shows none of the content, but no shorter
+// than least, as AppKit's and UIKit's.
+func squeezedThumb(at, length, over, view, least float32) (start, short float32) {
+	if over == 0 || view <= 0 {
+		return at, length
+	}
+	by := min(length*abs32(over)/view, max(length-least, 0))
+	if over > 0 {
+		at += by
+	}
+	return at, length - by
+}
+
 // The scroll bars of scroll containers: shown while the pointer is over
 // the container or drags a thumb (or always, KeepScrollbars), as AppKit's
 // overlay scrollers, their thumbs dragged and their tracks paging.
@@ -600,6 +615,7 @@ func (e *engine) barGeometryAt(id nodeID, box Rect, shift Point) scrollGeometry 
 		}
 		g.vTrack = Rect{x, box.Y + top, width, track}
 		at, length := scrollThumb(box.Y+top, track, g.viewH, g.contentH, g.offY, g.style.MinLength, g.style.MaxLengthRatio, g.style.inset())
+		at, length = squeezedThumb(at, length, xe.overY, g.viewH, g.style.MinLength)
 		g.v = Rect{x + (width-thumb)/2, at, thumb, length}
 	}
 	if g.horizontal {
@@ -616,6 +632,7 @@ func (e *engine) barGeometryAt(id nodeID, box Rect, shift Point) scrollGeometry 
 		}
 		g.hTrack = Rect{x, y, track, width}
 		at, length := scrollThumb(x, track, g.viewW, g.contentW, g.offX, g.style.MinLength, g.style.MaxLengthRatio, g.style.inset())
+		at, length = squeezedThumb(at, length, xe.overX, g.viewW, g.style.MinLength)
 		g.h = Rect{at, y + (width-thumb)/2, length, thumb}
 	}
 	return g

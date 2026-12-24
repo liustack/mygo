@@ -788,7 +788,8 @@ type SurfaceEvent struct {
 	// as a mouse, which the content takes for Pointer Events' default.
 	Pointer  PointerKind
 	Pressure float64
-	// Time is the pointer sample's timestamp in milliseconds of the
+	// Time is the pointer sample's timestamp, or a touchpad's scroll's
+	// where the platform tells it (macOS), in milliseconds of the
 	// platform's monotonic clock, including fractional milliseconds,
 	// or 0 where unavailable. It is not a wall-clock timestamp.
 	Time float64

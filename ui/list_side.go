@@ -23,10 +23,28 @@ type sideScroll struct {
 	// again.
 	moved func()
 	told  float32
+	// head is the header of a table, which places its cells itself.
+	head nodeID
 }
 
 // room returns how far the rows of v scroll sideways.
 func (s *sideScroll) room(w float32) float32 { return max(s.rowW-w, 0) }
+
+// sideWith runs fn for the elements going sideways with the rows, for
+// them to go with the rows past their ends too (elastic.go).
+func (v *virtual[T, K]) sideWith(fn func(id nodeID)) {
+	if v.side == nil {
+		return
+	}
+	for _, el := range v.side.with {
+		if id := el.node(); id != 0 {
+			fn(id)
+		}
+	}
+	if v.side.head != 0 {
+		fn(v.side.head)
+	}
+}
 
 // left returns how far the rows' left is left of the view's.
 func (s *sideScroll) left(w float32, rtl bool) float32 {
