@@ -25,9 +25,21 @@ func passBars(tt *tester, d time.Duration) {
 // scroll container's: not as the pointer is over the text, nor taking a
 // press while they don't show, but staying while it is over them.
 func TestScrollbarsWhileScrolling(t *testing.T) {
+	testScrollbarsWhileScrolling(t, testBar, ui.Preferences{})
+}
+
+// So do those of a desktop with overlay bars, where nothing else is asked.
+func TestOverlayScrollbars(t *testing.T) {
+	bar := testBar
+	bar.Show = ui.ScrollbarsAuto
+	testScrollbarsWhileScrolling(t, bar, ui.Preferences{OverlayScrollbars: true})
+}
+
+func testScrollbarsWhileScrolling(t *testing.T, bar ScrollbarStyle, pr ui.Preferences) {
 	ct := newEditorTest(t, "", "|"+strings.Repeat("line\n", 200))
+	ct.tt.SetPreferences(pr)
 	ct.st.NoScrollbarCarets = true
-	ct.st.Scrollbar = testBar
+	ct.st.Scrollbar = bar
 	ct.tt.Frame()
 	shown := func() bool {
 		img := ct.tt.Image()

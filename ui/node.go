@@ -721,6 +721,9 @@ func (e *engine) retire(id nodeID) {
 	if e.under == id {
 		e.under = 0
 	}
+	if e.barRest == id {
+		e.barRest = 0
+	}
 	if e.barOver == id {
 		e.barOver, e.barOverAxis = 0, 0
 	}

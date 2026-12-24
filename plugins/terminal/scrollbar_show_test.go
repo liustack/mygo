@@ -11,6 +11,15 @@ import (
 // user scrolls the scrollback, and for a moment after, not as the pointer is
 // over the terminal nor as output comes.
 func TestScrollbarWhileScrolling(t *testing.T) {
+	testScrollbarWhileScrolling(t, ui.ScrollbarsWhileScrolling, ui.Preferences{})
+}
+
+// So does that of a desktop with overlay bars, where nothing else is asked.
+func TestOverlayScrollbar(t *testing.T) {
+	testScrollbarWhileScrolling(t, ui.ScrollbarsAuto, ui.Preferences{OverlayScrollbars: true})
+}
+
+func testScrollbarWhileScrolling(t *testing.T, bars ui.ScrollbarShow, pr ui.Preferences) {
 	loadLib(t)
 	term, err := New(Options{Conn: newPipe()})
 	if err != nil {
@@ -19,10 +28,11 @@ func TestScrollbarWhileScrolling(t *testing.T) {
 	defer term.Close()
 	tt := newTester(func() {
 		th := *ui.LightTheme()
-		th.ScrollbarStyle.Show = ui.ScrollbarsWhileScrolling
+		th.ScrollbarStyle.Show = bars
 		ui.Current().SetTheme(&th)
 		show(term)
 	}, 400, 200)
+	tt.SetPreferences(pr)
 	shows := func() bool {
 		img := tt.Image()
 		s := img.Bounds().Dx() / 400

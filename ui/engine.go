@@ -164,6 +164,9 @@ type engine struct {
 	barDrag     barDrag
 	barOver     nodeID
 	barOverAxis uint8
+	// barRest is the scroll container the fingers on a touchpad rest over,
+	// whose bars show meanwhile (elastic.go).
+	barRest nodeID
 	// barFlashes are overlay scroll bars held visible briefly after
 	// scrolling; barFlashStop cancels their shared hold timer, and
 	// barFading tells whether any is actively fading out.

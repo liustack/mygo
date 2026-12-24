@@ -231,6 +231,8 @@ ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
 
 内容溢出的滚动容器在指针位于其上、拖动滑块或滚动期间短暂显示滚动条（停止滚动后淡出，启用 `ReduceMotion` 时立即隐藏）；当桌面偏好始终显示滚动条（`Preferences.AlwaysShowScrollbars`）时，滚动条在静止状态下也会保持可见：12 DIP 宽的滚动条中一个 6 DIP 宽的圆角滑块，两端各留 2 DIP，颜色为 `Theme.Scrollbar`（`s.Palette.Scrollbar`），拖动时朝视图方向变宽。拖动滑块会滚动内容，在轨道上按下会朝按下的方向翻页；指针在滚动条上时光标是箭头，滚动条以外的地方不接收点击。在触摸屏上，细的指示器在滚动时出现，空闲时淡出。
 
+在 macOS 上，滚动条跟随系统设置中的“显示滚动条”，更改后立即生效：“始终”让它们一直显示，“滚动时”只在内容滚动时显示（`Preferences.OverlayScrollbars`），“根据鼠标或触控板自动显示”则由 AppKit 按所连接的设备在两者中选择。
+
 `ui.ScrollbarStyle` 设置它们的样式：滚动条（`TrackWidth`）和滑块（`ThumbWidth`）的宽度、`Radius` 或 `Square` 的角、`Flush` 的两端、滑块的最短长度（`MinLength`）、滑块占轨道内长的最大比例（`MaxLengthRatio`，取值 `(0, 1]`，`0` 表示不限制，`1` 可覆盖主题上限恢复不限制），以及 `Track` 的颜色和滑块静止（`Thumb`）、悬停（`Hover`）和拖动（`Active`）时的颜色。为零的字段跟随主题。在主题中设置它，作用于应用的每个滚动条（`Theme.ScrollbarStyle`，`Theme.ScrollbarWidth` 是滑块的宽度），或者设置在某个容器上：
 
 ```go
@@ -244,13 +246,13 @@ t.ScrollbarStyle = ui.ScrollbarStyle{
 }
 ```
 
-`Show` 决定滚动条何时显示。默认的 `ui.ScrollbarsOnHover` 如上所述。`ui.ScrollbarsWhileScrolling` 只在内容滚动期间（不论以何种方式）及之后片刻显示，与 macOS 的覆盖式滚动条一样：指针停在容器上时不显示，因此占满窗口的文档不会一直留着一条滚动条；指针位于正在显示的滚动条上或拖动滑块时，滚动条保持显示。容器自己的 `Show` 优先于主题的；零值 `ui.ScrollbarsAuto` 跟随主题。不论取哪个值，桌面偏好始终显示滚动条或设置了 `KeepScrollbars` 时滚动条都一直显示，触摸屏则显示它的指示器：
+`Show` 决定滚动条何时显示。`ui.ScrollbarsOnHover` 如上所述，在桌面自身的滚动条不是覆盖式时是默认值。`ui.ScrollbarsWhileScrolling` 只在内容滚动期间（不论以何种方式）及之后片刻显示，与 macOS 的覆盖式滚动条一样：指针停在容器上时不显示，因此占满窗口的文档不会一直留着一条滚动条；指针位于正在显示的滚动条上或拖动滑块时，滚动条保持显示。容器自己的 `Show` 优先于主题的；零值 `ui.ScrollbarsAuto` 跟随主题，主题中的零值跟随桌面。手指停在 macOS 触控板上时也会显示滚动条。不论取哪个值，桌面偏好始终显示滚动条或设置了 `KeepScrollbars` 时滚动条都一直显示，触摸屏则显示它的指示器：
 
 ```go
 t.ScrollbarStyle.Show = ui.ScrollbarsWhileScrolling
 ```
 
-代码编辑器、差异查看器和终端也遵循它；文本区域的滚动条不会隐藏。
+代码编辑器、差异查看器、终端和文本区域也遵循它；取 `ui.ScrollbarsOnHover` 时，文本区域的滚动条一直显示。
 
 容器自己的滚动条：
 

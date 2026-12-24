@@ -197,7 +197,7 @@ const (
 
 func (ed *editor) regionAt(x, y float32) region {
 	vertical, horizontal := ed.scrollbars()
-	if (vertical || horizontal) && ed.barStyle.Show == ui.ScrollbarsWhileScrolling && ed.barsAlpha(ed.now(), ed.preferences()) <= 0 {
+	if (vertical || horizontal) && ed.barStyle.Show.WhileScrolling(ed.preferences()) && ed.barsAlpha(ed.now(), ed.preferences()) <= 0 {
 		// Gone, the bars take no pointer, as a scroll container's.
 		vertical, horizontal = false, false
 	}

@@ -16,3 +16,14 @@ func TestPreferredScrollerStyle(t *testing.T) {
 		t.Fatalf("NSScroller.preferredScrollerStyle = %d, want 0 (Legacy) or 1 (Overlay)", style)
 	}
 }
+
+// The scroller style decides which of the two the bars do.
+func TestScrollbarPreferences(t *testing.T) {
+	load()
+	withPool(func() {
+		legacy := sendInt(class("NSScroller"), "preferredScrollerStyle") == 0
+		if p := (theme{&Backend{}}).Preferences(); p.AlwaysShowScrollbars != legacy || p.OverlayScrollbars == legacy {
+			t.Errorf("legacy scrollers %v: bars always show %v, overlay %v", legacy, p.AlwaysShowScrollbars, p.OverlayScrollbars)
+		}
+	})
+}

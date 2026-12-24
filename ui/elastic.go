@@ -126,12 +126,14 @@ func (s *elastic) follow(p Point, dx, dy float32) {
 		s.letGo([2]float32{})
 		*s = elastic{e: e, pulls: s.pulls}
 		s.catch(p)
+		s.rest(s.over(p))
 	case ScrollEnded, ScrollCanceled:
 		v := s.v
 		if ev.Phase == ScrollCanceled || now-s.last >= elasticStill {
 			v = [2]float32{}
 		}
 		s.letGo(v)
+		s.rest(0)
 		return
 	case ScrollNoPhase:
 		if !ev.Momentum {
@@ -183,6 +185,42 @@ func (s *elastic) catch(p Point) {
 			}
 		}
 		return
+	}
+}
+
+// over returns the innermost container around p with somewhere to scroll.
+func (s *elastic) over(p Point) nodeID {
+	e := s.e
+	for id := e.aroundDisabled(e.deepHit(p)); id != 0; id = e.n(id).parent {
+		if e.n(id).kind == kindGroup {
+			continue
+		}
+		for axis := range 2 {
+			if !s.along(id, axis) {
+				continue
+			}
+			if _, end := s.extent(id, axis); end > 0.5 {
+				return id
+			}
+		}
+	}
+	return 0
+}
+
+// rest shows the bars of id while the fingers are on the touchpad, 0 as
+// they left it, as AppKit's overlay scrollers.
+func (s *elastic) rest(id nodeID) {
+	e := s.e
+	was := e.barRest
+	if was == id {
+		return
+	}
+	e.barRest = id
+	for _, id := range [...]nodeID{was, id} {
+		if id != 0 && int(id) < len(e.nodes) && e.n(id).flags&flagRemoved == 0 {
+			e.mark(id, dirtyPaint)
+			e.barLeft(id)
+		}
 	}
 }
 

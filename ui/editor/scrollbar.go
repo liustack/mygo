@@ -151,7 +151,7 @@ func (ed *editor) timeBars() {
 	moved := b.known && (b.x != ed.scrollX || b.y != ed.scrollY)
 	b.x, b.y, b.known = ed.scrollX, ed.scrollY, true
 	b.look = barsGone
-	if ed.barStyle.Show != ui.ScrollbarsWhileScrolling {
+	if !ed.barStyle.Show.WhileScrolling(ed.preferences()) {
 		return
 	}
 	now := ed.now()
@@ -184,7 +184,7 @@ func (ed *editor) barsAlpha(now time.Time, pr ui.Preferences) float32 {
 	switch {
 	case ed.scrollbar.active, ed.o.keepScrollbars, pr.AlwaysShowScrollbars:
 		return 1
-	case ed.barStyle.Show == ui.ScrollbarsWhileScrolling:
+	case ed.barStyle.Show.WhileScrolling(pr):
 		return ed.barTime.Alpha(now, pr.ReduceMotion)
 	case ed.barsHovered():
 		return 1

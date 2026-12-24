@@ -25,6 +25,12 @@ type Preferences struct {
 	// mouse or trackpad"), Windows's "Always show scrollbars", and Linux's
 	// gtk-overlay-scrolling or GNOME's overlay-scrolling turned off.
 	AlwaysShowScrollbars bool
+	// OverlayScrollbars reports that the desktop's scroll bars show only
+	// while a view scrolls, over its content, and not as the pointer is over
+	// it: macOS's "Show scroll bars: When scrolling" (or a touchpad under
+	// "Automatically based on mouse or trackpad"). ScrollbarsAuto then is
+	// ScrollbarsWhileScrolling.
+	OverlayScrollbars bool
 	// Accent is the accent color the user chose, which the default themes
 	// take (Theme.WithAccent); unset where the desktop has none.
 	Accent style.Color

@@ -1579,6 +1579,11 @@ type Preferences struct {
 	// mouse or trackpad"), Windows's "Always show scrollbars", and Linux's
 	// gtk-overlay-scrolling or GNOME's overlay-scrolling turned off.
 	AlwaysShowScrollbars bool
+	// OverlayScrollbars reports that the desktop's scroll bars show only
+	// while a view scrolls, over its content, and not as the pointer is over
+	// it: macOS's "Show scroll bars: When scrolling" (or a touchpad under
+	// "Automatically based on mouse or trackpad").
+	OverlayScrollbars bool
 	// TextScale is how many times larger than usual text should be, as
 	// Windows's and GNOME's text size settings say; 0 or 1 for usual.
 	TextScale float64

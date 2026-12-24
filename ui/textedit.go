@@ -89,6 +89,10 @@ type textEdit struct {
 	// how far into it the view starts. reveal scrolls the caret into view
 	// as the input paints next.
 	scrollX, scrollY float32
+	// barsAt is where the text was scrolled as its bars last painted, once
+	// barsPainted.
+	barsAt      [2]float32
+	barsPainted bool
 	// padT and padB are the padding over and under the view that the
 	// text shows in, inside the border.
 	padT, padB float32

@@ -2156,7 +2156,7 @@ func (v *view) overScrollbar(x, y float32) bool {
 	if x < w-width || x >= w || y < 0 || y >= h {
 		return false
 	}
-	if v.barStyle.Show == ui.ScrollbarsWhileScrolling && v.barAlpha(v.now(), v.preferences()) <= 0 {
+	if v.barStyle.Show.WhileScrolling(v.preferences()) && v.barAlpha(v.now(), v.preferences()) <= 0 {
 		return false // gone, it takes no pointer
 	}
 	sb := v.t.term.Scrollbar()
@@ -2184,7 +2184,7 @@ func (v *view) timeBar(now time.Time) (shown, going bool) {
 	was := v.barAt
 	v.barAt = at
 	pr := v.preferences()
-	if v.barStyle.Show != ui.ScrollbarsWhileScrolling {
+	if !v.barStyle.Show.WhileScrolling(pr) {
 		return v.barAlpha(now, pr) > 0, false
 	}
 	moved := was.known && (at.top != was.top && at.below != was.below || at.pull != was.pull)
@@ -2201,7 +2201,7 @@ func (v *view) barAlpha(now time.Time, pr ui.Preferences) float32 {
 	switch {
 	case v.barHeld, pr.AlwaysShowScrollbars:
 		return 1
-	case v.barStyle.Show == ui.ScrollbarsWhileScrolling:
+	case v.barStyle.Show.WhileScrolling(pr):
 		return v.barTime.Alpha(now, pr.ReduceMotion)
 	case v.inView:
 		return 1

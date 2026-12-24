@@ -96,8 +96,9 @@ type ScrollbarStyle struct {
 type ScrollbarShow uint8
 
 const (
-	// ScrollbarsAuto follows the theme's ScrollbarStyle, and there is
-	// ScrollbarsOnHover.
+	// ScrollbarsAuto follows the theme's ScrollbarStyle, and there the
+	// desktop: it is ScrollbarsWhileScrolling where the desktop's own bars
+	// are (Preferences.OverlayScrollbars, macOS), else ScrollbarsOnHover.
 	ScrollbarsAuto ScrollbarShow = iota
 	// ScrollbarsOnHover shows a view's bars while the pointer is over the
 	// view, while it drags a thumb, and for a moment as the view scrolls.
@@ -110,12 +111,19 @@ const (
 	ScrollbarsWhileScrolling
 )
 
+// WhileScrolling reports whether bars of s show only while their view
+// scrolls (ScrollbarsWhileScrolling) on a desktop of settings pr, for a view
+// that paints its own: s is the Show of its resolved ScrollbarStyle.
+func (s ScrollbarShow) WhileScrolling(pr Preferences) bool {
+	return s == ScrollbarsWhileScrolling || s == ScrollbarsAuto && pr.OverlayScrollbars
+}
+
 // Resolve returns s with its zero fields filled from t, as Painter.Scrollbar
 // and scroll containers paint it: TrackWidth is ThumbWidth + 6, ThumbWidth
 // the theme's ScrollbarWidth, Radius half ThumbWidth (or 0 with Square),
 // MinLength 24, Thumb the theme's Scrollbar, Hover and Active Thumb, the
-// theme's colors resolved, and Show ScrollbarsOnHover. A nil t is the light
-// theme.
+// theme's colors resolved. Show stays ScrollbarsAuto where neither sets it
+// (ScrollbarShow.WhileScrolling). A nil t is the light theme.
 func (s ScrollbarStyle) Resolve(t *Theme) ScrollbarStyle {
 	if t == nil {
 		t = LightTheme()
@@ -145,9 +153,6 @@ func (s ScrollbarStyle) Resolve(t *Theme) ScrollbarStyle {
 	}
 	if s.Show != ScrollbarsAuto {
 		base.Show = s.Show
-	}
-	if base.Show == ScrollbarsAuto {
-		base.Show = ScrollbarsOnHover
 	}
 	for _, c := range [...]struct{ from, to *style.Color }{{&s.Track, &base.Track}, {&s.Thumb, &base.Thumb}, {&s.Hover, &base.Hover}, {&s.Active, &base.Active}} {
 		if c.from.IsSet() {
@@ -468,7 +473,7 @@ func (el Element) Scrollbars(visible bool) Element {
 // barUnder reports whether the pointer is over a bar of id, or drags
 // its thumb.
 func (e *engine) barUnder(id nodeID) bool {
-	return e.barOver == id || e.barDrag.id == id
+	return e.barOver == id || e.barDrag.id == id || e.barRest == id
 }
 
 // barsChanged paints id's bars anew as they show or hide; was, the
@@ -711,13 +716,16 @@ func (e *engine) barsShown(id nodeID, xe *nodeExt) bool {
 
 // barsWhileScrolling reports whether id shows its bars as
 // ScrollbarsWhileScrolling says: its own style's Show, else that of the
-// theme it shows in.
+// theme it shows in, else the desktop's.
 func (e *engine) barsWhileScrolling(id nodeID, xe *nodeExt) bool {
 	if b := xe.bars; b != nil && b.style != nil && b.style.Show != ScrollbarsAuto {
-		return b.style.Show == ScrollbarsWhileScrolling
+		return b.style.Show.WhileScrolling(e.prefs)
 	}
-	t := e.themeOf(id)
-	return t != nil && t.ScrollbarStyle.Show == ScrollbarsWhileScrolling
+	show := ScrollbarsAuto
+	if t := e.themeOf(id); t != nil {
+		show = t.ScrollbarStyle.Show
+	}
+	return show.WhileScrolling(e.prefs)
 }
 
 // barLeft starts the moment the bars of id stay for once the pointer that
@@ -823,7 +831,7 @@ func (e *engine) barAt(id nodeID, p Point) (nodeID, uint8, scrollGeometry) {
 			continue
 		}
 		ob, own := xe.widget.(ownBars)
-		if own && e.touch != nil && e.lastTouch || !own && (!e.overflowing(a) || !e.barsShown(a, xe) && !(e.barFlashAlpha(a) > 0 && e.barsWhileScrolling(a, xe))) {
+		if own && (e.touch != nil && e.lastTouch || ob.ownBarAlpha() <= 0) || !own && (!e.overflowing(a) || !e.barsShown(a, xe) && !(e.barFlashAlpha(a) > 0 && e.barsWhileScrolling(a, xe))) {
 			continue
 		}
 		box, at := e.absRect(a), e.unpose(a, p)
@@ -920,6 +928,8 @@ func (e *engine) barPress(p Point) bool {
 type ownBars interface {
 	// ownBarGeometry returns where its bars are, in its box at box.
 	ownBarGeometry(box Rect) scrollGeometry
+	// ownBarAlpha returns how opaque they are, 0 for none.
+	ownBarAlpha() float32
 	// ownBarScroll scrolls it by (dx, dy), as its bars do.
 	ownBarScroll(dx, dy float32)
 }

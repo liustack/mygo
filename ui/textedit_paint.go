@@ -364,14 +364,35 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	})
 	if ed.multi {
 		ed.forget(ed.top, last)
-		g := ed.ownBarGeometry(r)
-		if g.vertical {
-			p.Fill(g.v, p.Theme().Scrollbar, areaBarWidth/2)
+		if at := [2]float32{ed.scrollX, ed.scrollY}; at != ed.barsAt {
+			if ed.barsPainted {
+				ed.e.flashBars(ed.id)
+			}
+			ed.barsAt = at
 		}
-		if g.horizontal {
-			p.Fill(g.h, p.Theme().Scrollbar, areaBarWidth/2)
+		ed.barsPainted = true
+		if a := ed.ownBarAlpha(); a > 0 {
+			g, c := ed.ownBarGeometry(r), p.Theme().Resolve(p.Theme().Scrollbar)
+			if g.vertical {
+				p.Fill(g.v, c.Alpha(a), areaBarWidth/2)
+			}
+			if g.horizontal {
+				p.Fill(g.h, c.Alpha(a), areaBarWidth/2)
+			}
 		}
 	}
+}
+
+// ownBarAlpha returns how opaque the bars of a text area are: they show at
+// all times, or where bars show only while a view scrolls
+// (ScrollbarsWhileScrolling), as a scroll container's.
+func (ed *textEdit) ownBarAlpha() float32 {
+	e := ed.e
+	xe := e.ext[ed.id]
+	if xe == nil || e.barsShown(ed.id, xe) || !e.barsWhileScrolling(ed.id, xe) {
+		return 1
+	}
+	return e.barFlashAlpha(ed.id)
 }
 
 // areaBarWidth is how wide a text area's scroll bars' thumbs are, and

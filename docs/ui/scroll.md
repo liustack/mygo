@@ -448,6 +448,12 @@ toward the press; over a bar the cursor is the arrow, and the bars take
 no clicks elsewhere. On touch screens, thin indicators appear while
 scrolling and fade out when idle.
 
+On macOS the bars follow *Show scroll bars* in System Settings, at once as it
+changes: *Always* keeps them showing, *When scrolling* shows them only as the
+content scrolls (`Preferences.OverlayScrollbars`), and *Automatically based on
+mouse or trackpad* is one or the other by what is connected, as AppKit
+decides.
+
 `ui.ScrollbarStyle` styles them: the widths of the bar (`TrackWidth`) and
 its thumb (`ThumbWidth`), `Radius` or `Square` corners, `Flush` ends, the
 shortest thumb (`MinLength`), a cap on the thumb's share of the track
@@ -469,13 +475,15 @@ t.ScrollbarStyle = ui.ScrollbarStyle{
 }
 ```
 
-`Show` is when the bars show. `ui.ScrollbarsOnHover`, the default, is as
-above. `ui.ScrollbarsWhileScrolling` shows them only as the content
+`Show` is when the bars show. `ui.ScrollbarsOnHover`, the default where the
+desktop's own bars are not overlays, is as above. `ui.ScrollbarsWhileScrolling` shows them only as the content
 scrolls, by any means, and for a moment after, as macOS's overlay scroll
 bars: the pointer resting over the container shows none, so a document that
 fills its window does not keep a bar on screen, while over a bar that shows,
 or dragging its thumb, it keeps the bar. A container's own `Show` wins over
-the theme's; its zero value, `ui.ScrollbarsAuto`, takes the theme's. Desktops
+the theme's; its zero value, `ui.ScrollbarsAuto`, takes the theme's, and in a
+theme the desktop's. Fingers resting on a macOS touchpad show the bars too.
+Desktops
 that prefer bars always visible, and `KeepScrollbars`, show them at all times
 whichever it is, and touch screens show their indicators:
 
@@ -483,8 +491,8 @@ whichever it is, and touch screens show their indicators:
 t.ScrollbarStyle.Show = ui.ScrollbarsWhileScrolling
 ```
 
-The code editor, the diff viewer and the terminal follow it too; a text
-area's bar does not hide.
+The code editor, the diff viewer, the terminal and text areas follow it too;
+with `ui.ScrollbarsOnHover` a text area's bar shows at all times.
 
 A container's own bars:
 
@@ -507,7 +515,8 @@ the same bars with `ui.Scrollbar` and `Painter.Scrollbar`: the bar's box,
 the lengths of the view and of the content and the offset, in any unit.
 `Scrollbar.Thumb` and `OffsetAt` map a drag of the thumb to an offset. The
 view decides when to paint it, as here on hover; `ScrollbarStyle.Resolve`
-returns the `Show` its theme asks for:
+returns the `Show` its theme asks for, and its `WhileScrolling` whether that
+hides the bar from hover under the desktop's preferences:
 
 ```go
 bar := ui.Scrollbar{Box: r, View: viewH, Content: contentH, Offset: scrollY}

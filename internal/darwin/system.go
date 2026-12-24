@@ -371,6 +371,7 @@ func (t theme) Preferences() platform.Preferences {
 		// NSScrollerStyleLegacy (0) keeps scroll bars visible;
 		// NSScrollerStyleOverlay (1) shows them while scrolling.
 		p.AlwaysShowScrollbars = sendInt(class("NSScroller"), "preferredScrollerStyle") == 0
+		p.OverlayScrollbars = !p.AlwaysShowScrollbars
 		// The accent, as the app's appearance draws it.
 		var c id
 		appearance := class("NSAppearance")
