@@ -268,6 +268,16 @@ mygo.Shell.PreviewItem(path)                   // Quick Look, as the space bar d
 mygo.Shell.Beep()
 ```
 
+`Window.PreviewFiles` previews several files at once, which the arrow keys
+go through, growing each from where it shows in the window and shrinking
+back to it, as the Finder does. macOS alone has a preview: elsewhere the
+error matches `errors.ErrUnsupported`.
+
+```go
+err := win.PreviewFiles(mygo.PreviewOptions{Files: paths, Index: chosen,
+	Source: func(i int) (mygo.Rectangle, bool) { return boundsOf(i) }})
+```
+
 Use `RevealItem` when you need to report an error selecting a file or
 directory in its parent folder. A relative path starts at the working
 directory. An empty path or a missing item fails before the request reaches

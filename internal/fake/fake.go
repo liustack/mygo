@@ -827,6 +827,8 @@ type Window struct {
 	// ShareError, when set, is what showing one fails with.
 	Shares     []Share
 	ShareError error
+	// Preview is what PreviewFiles last showed, nil once closed.
+	Preview *platform.PreviewRequest
 
 	surface *Surface
 }
@@ -897,6 +899,25 @@ func (w *Window) SetIcon(png []byte) error {
 	w.Icon = png
 	w.mu.Unlock()
 	return nil
+}
+
+// PreviewFiles records the preview, as a platform with one shows it.
+func (w *Window) PreviewFiles(req platform.PreviewRequest, done func(error)) {
+	w.mu.Lock()
+	w.Preview = &req
+	w.mu.Unlock()
+	done(nil)
+}
+
+// ClosePreview closes the preview, as the user pressing the space bar.
+func (w *Window) ClosePreview() {
+	w.mu.Lock()
+	req := w.Preview
+	w.Preview = nil
+	w.mu.Unlock()
+	if req != nil && req.Closed != nil {
+		req.Closed()
+	}
 }
 
 // Share records the share sheet, as a platform with one shows it.
