@@ -216,6 +216,14 @@ var trash = ui.MustParseSVG(trashSVG) // ui.Icon(trash) in the window
 trashIcon, err := mygo.NewMenuIconSVG(trash, true)
 ```
 
+`NewMenuIconSymbol` names an SF Symbol, which macOS draws at the size and
+weight of the menu's text, as it draws the icons of its own items (Copy,
+Close Window). Other systems have no such symbols and show no icon:
+
+```go
+{Label: "Rename…", Icon: mygo.NewMenuIconSymbol("pencil")},
+```
+
 In the menus native UI draws, an item's
 [`IconColor`](ui/context-menu.md#items) gives its template icon a color
 of its own.

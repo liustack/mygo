@@ -15,6 +15,9 @@ type MenuIcon struct {
 	// Template is a black and transparent image, which takes the color of
 	// the menu's text where the backend can tint it.
 	Template bool
+	// Symbol names a symbol of the system's instead of an image, as
+	// "gearshape", which only macOS has. PNG is empty then.
+	Symbol string
 
 	native any
 	made   bool

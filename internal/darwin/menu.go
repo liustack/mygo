@@ -1376,6 +1376,17 @@ func LinkMenuIcons() { menuImage = iconImage }
 // on the highlight. Its menu items show their state (the check) beside it.
 func iconImage(ic *platform.MenuIcon) id {
 	img, _ := ic.Native(func() any {
+		if ic.Symbol != "" {
+			// Unsized: the menu draws a symbol as it does those of its own
+			// items, at the size and weight of its text.
+			img := send(class("NSImage"), "imageWithSystemSymbolName:accessibilityDescription:", uintptr(nsString(ic.Symbol)), 0)
+			if img == 0 {
+				return nil
+			}
+			send(img, "retain")
+			runtime.AddCleanup(ic, func(img id) { release(img) }, img)
+			return img
+		}
 		img := send(send(class("NSImage"), "alloc"), "initWithData:", uintptr(nsData(ic.PNG)))
 		if img == 0 {
 			return nil
