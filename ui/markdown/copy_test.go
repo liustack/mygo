@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -180,7 +181,11 @@ func TestViewMenu(t *testing.T) {
 	to := ui.Point{X: b.X + textX("A second") + 1, Y: b.Y + b.H/2}
 	tt.Drag(from, to)
 	tt.RightClickAt(ui.Point{X: b.X + 3, Y: b.Y + b.H/2})
-	if got, want := tt.Menu(), append(menu, "-", "Quote"); !slices.Equal(got, want) {
+	want := append(menu, "-", "Quote")
+	if platform.MacKeys {
+		want = append([]string{"Look Up \u201cbold words. A second\u201d", "-"}, want...)
+	}
+	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}
 	if err := tt.ChooseMenuItem("Quote"); err != nil {

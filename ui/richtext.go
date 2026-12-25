@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
 	sa "github.com/egoist/mygo/internal/styleattr"
 	"github.com/egoist/mygo/internal/text"
@@ -647,8 +648,7 @@ func (tn *textNode) startSelection(ev PointerEvent) {
 		tn.from, tn.to = tn.anchor, tn.anchor
 	} else {
 		if tn.unit == 2 {
-			lay, l, t := tn.layout()
-			i = e.ownRune(tn.id, lay.RuneAt(ev.X-l, ev.Y-t))
+			i = tn.runeAt(ev.X, ev.Y)
 		}
 		tn.from, tn.to = tn.unitAt(i, tn.unit)
 		tn.anchor, tn.caret = tn.from, tn.to
@@ -686,6 +686,13 @@ func (tn *textNode) dragTo(x, y float32) {
 func (tn *textNode) indexAt(x, y float32) int {
 	lay, l, t := tn.layout()
 	return tn.e.ownRune(tn.id, lay.IndexAt(x-l, y-t))
+}
+
+// runeAt returns the rune whose character shows at (x, y) in the element,
+// which a double click there takes the word of.
+func (tn *textNode) runeAt(x, y float32) int {
+	lay, l, t := tn.layout()
+	return tn.e.ownRune(tn.id, lay.RuneAt(x-l, y-t))
 }
 
 // unitAt returns what a press at rune i selects: the place, the word
@@ -787,7 +794,8 @@ func (tn *textNode) Command(name string, run bool) bool {
 }
 
 // menuAt takes the focus as the context menu opens at p, in the window,
-// and puts the caret there unless p is in the selection.
+// and puts the caret there unless p is in the selection, or on a Mac
+// selects the word there.
 func (tn *textNode) menuAt(p Point, keys bool) {
 	e := tn.e
 	e.setFocus(tn.id, false)
@@ -799,8 +807,29 @@ func (tn *textNode) menuAt(p Point, keys bool) {
 	i := tn.indexAt(p.X-r.X, p.Y-r.Y)
 	if a, b := tn.sel(); i < a || i > b || a == b {
 		tn.caret, tn.anchor = i, i
+		if j := tn.runeAt(p.X-r.X, p.Y-r.Y); platform.MacKeys && onWord(e.texts[tn.id], j) {
+			tn.anchor, tn.caret = tn.unitAt(j, 2)
+		}
 		e.mark(tn.id, dirtyPaint)
 	}
+}
+
+// lookUpText is the selection, for the menu's Look Up.
+func (tn *textNode) lookUpText() (string, nodeID, Point) {
+	runes := []rune(tn.e.texts[tn.id])
+	a, b := tn.sel()
+	a, b = min(a, len(runes)), min(b, len(runes))
+	r := tn.e.absRect(tn.id)
+	lay, l, t := tn.layout()
+	p := standsAt(lay, a)
+	return string(runes[a:b]), tn.id, Point{r.X + l + p.X, r.Y + t + p.Y}
+}
+
+// onWord reports whether rune i of s is one a right click selects the word
+// of: not past a line.
+func onWord(s string, i int) bool {
+	r := []rune(s)
+	return i < len(r) && r[i] != '\n'
 }
 
 // focus drops the selection as the text loses the focus, but for a

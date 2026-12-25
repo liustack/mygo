@@ -5,7 +5,8 @@ import "github.com/egoist/mygo/internal/l10n"
 // EditItems adds the editing commands of the text the menu opened on, as
 // its own menu has them: the platform's text fields' for a text input
 // (Cut, Copy, Paste, Select All…), Copy and Select All for a text that can
-// be selected, or a container's whose texts share a selection. Each is
+// be selected, or a container's whose texts share a selection. On macOS
+// what is selected can be looked up first (Look Up). Each is
 // enabled as its command would act now, and does it on that text. On an
 // element with a TextClient or a TextInputClient taking the Edit menu's
 // commands (Command), it adds a text input's. It adds nothing to a menu
@@ -21,6 +22,7 @@ func (m *Menu) EditItems() {
 	if cm == nil {
 		return
 	}
+	m.lookUpItem(cm)
 	for _, name := range editItems(readOnly, selectable) {
 		if name == "" {
 			m.Separator()

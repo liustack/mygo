@@ -224,6 +224,26 @@ func (msgs Messages) Delete() string {
 	return Catalog.Format(msgs.locale, "delete", nil)
 }
 
+// LookUp says "Look Up “{text}”"
+// in the language the app shows.
+//
+// The item of the menu of a text on macOS that shows what the selected text
+// means, in a popover of the system's dictionary, as AppKit's own menu
+// names it.
+func LookUp(text string) string {
+	return Catalog.Say("lookUp", map[string]any{"text": text})
+}
+
+// LookUp says "Look Up “{text}”"
+// in the language of msgs.
+//
+// The item of the menu of a text on macOS that shows what the selected text
+// means, in a popover of the system's dictionary, as AppKit's own menu
+// names it.
+func (msgs Messages) LookUp(text string) string {
+	return Catalog.Format(msgs.locale, "lookUp", map[string]any{"text": text})
+}
+
 // SelectAll says "Select All"
 // in the language the app shows.
 //

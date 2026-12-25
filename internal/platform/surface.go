@@ -220,6 +220,13 @@ type FrameRateSurface interface {
 	SetFrameRate(fps float64)
 }
 
+// LookUpSurface is a Surface whose system shows what a text means (macOS's
+// Look Up): LookUp shows it of s by the text, whose first baseline starts at
+// (x, y) in the view's DIPs and whose font is size DIPs high.
+type LookUpSurface interface {
+	LookUp(s string, x, y, size float64)
+}
+
 // FrameAheadSurface is a Surface whose frames asked for take long to be
 // asked of the display, as Android's do: a RequestFrame crosses to the
 // host's UI thread before it reaches Choreographer, which asks for the

@@ -49,6 +49,15 @@
   "@delete": {
     "description": "An item of the menu of a text field."
   },
+  "lookUp": "Look Up “{text}”",
+  "@lookUp": {
+    "description": "The item of the menu of a text on macOS that shows what the selected text means, in a popover of the system's dictionary, as AppKit's own menu names it.",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "selectAll": "Select All",
   "@selectAll": {
     "description": "An item of the menu of a text field."

@@ -76,6 +76,12 @@ type testHost struct {
 	chosen func(int)
 	menuAt Point
 	native bool
+	// lookedUp is what the menu's Look Up showed last, on a Mac.
+	lookedUp struct {
+		text string
+		at   Point
+		size float32
+	}
 	// plat is what the window does of the platform features.
 	plat testPlatform
 	// hz is the display's refresh rate (0 untold), and frameRate what
@@ -147,6 +153,11 @@ func (h *testHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int)) b
 	}
 	h.menu, h.chosen, h.menuAt = m, chosen, Point{x, y}
 	return true
+}
+
+func (h *testHost) looksUp() bool { return platform.MacKeys }
+func (h *testHost) lookUp(s string, p Point, size float32) {
+	h.lookedUp.text, h.lookedUp.at, h.lookedUp.size = s, p, size
 }
 
 // testClipboard is a Tester's clipboard: its text, and the formats

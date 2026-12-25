@@ -140,7 +140,7 @@ func TestLinkContextMenuCopiesSelection(t *testing.T) {
 	if err := tt.RightClick("guide"); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"Copy Link", "-", "Copy", "-", "Select All"}; !slices.Equal(tt.Menu(), want) {
+	if want := slices.Concat([]string{"Copy Link", "-"}, looksUp("Read"), []string{"Copy", "-", "Select All"}); !slices.Equal(tt.Menu(), want) {
 		t.Fatalf("menu %q, want %q", tt.Menu(), want)
 	}
 	tt.SetClipboard("")

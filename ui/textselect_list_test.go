@@ -28,7 +28,7 @@ func TestSelectableList(t *testing.T) {
 		t.Errorf("the Edit menu's Copy copied %q", tt.Clipboard())
 	}
 	tt.RightClickAt(textAt(t, tt, items[1], 2))
-	if !slices.Equal(tt.Menu(), []string{"Copy", "-", "Select All"}) {
+	if !slices.Equal(tt.Menu(), slices.Concat(looksUp("row. Second row. Third"), []string{"Copy", "-", "Select All"})) {
 		t.Fatalf("selection menu: %q", tt.Menu())
 	}
 	tt.SetClipboard("")

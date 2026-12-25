@@ -800,7 +800,8 @@ func (sc *selScope) vertical(c textPoint, down bool) textPoint {
 }
 
 // menuAt takes the focus as the context menu opens at p, in the window,
-// and puts the caret there unless p is in the selection.
+// and puts the caret there unless p is in the selection, or on a Mac
+// selects the word there.
 func (sc *selScope) menuAt(p Point, keys bool) {
 	if keys {
 		if !sc.inScope(sc.e.focused) {
@@ -816,8 +817,24 @@ func (sc *selScope) menuAt(p Point, keys bool) {
 	sc.e.setFocus(at.id, false)
 	if a, b, ok := sc.bounds(); !ok || sc.compare(at, a) < 0 || sc.compare(at, b) > 0 {
 		sc.anchor, sc.caret = at, at
+		if on := sc.runeAt(p); platform.MacKeys && onWord(sc.e.texts[on.id], on.at) {
+			at = on
+			sc.anchor.id, sc.caret.id = at.id, at.id
+			sc.anchor.at, sc.caret.at = sc.unitAt(at, 2)
+		}
 		sc.sync()
 	}
+}
+
+// lookUpText is the selection, for the menu's Look Up.
+func (sc *selScope) lookUpText() (string, nodeID, Point) {
+	a, _, ok := sc.bounds()
+	if !ok {
+		return "", 0, Point{}
+	}
+	lay, ox, oy := sc.layout(a.id)
+	p := standsAt(lay, a.at)
+	return sc.plainText(sc.parts()), a.id, Point{ox + p.X, oy + p.Y}
 }
 
 // selectable makes the box el a container whose texts share one

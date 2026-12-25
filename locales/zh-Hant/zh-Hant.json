@@ -11,6 +11,7 @@
   "copy": "複製",
   "paste": "貼上",
   "delete": "刪除",
+  "lookUp": "查詢「{text}」",
   "selectAll": "全選",
   "find": "尋找",
   "search": "搜尋",

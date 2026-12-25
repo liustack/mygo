@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -26,9 +27,26 @@ func TestTransformedTextInputMenuAt(t *testing.T) {
 	l, top, _, _ := tt.e.style(in.node()).edges()
 	tt.RightClickAt(Point{r.X + l + 0.5, r.Y + top + 4})
 	tt.CloseMenu()
-	if a, b := in.TextSelection(); a != 0 || b != 0 {
+	if a, b := in.TextSelection(); a != 0 || b != wordOnMac(2) {
 		t.Errorf("opened over its first letter, the menu put the caret at %d…%d", a, b)
 	}
+}
+
+// wordOnMac is the end of a selection a right click at the start of a word of
+// n letters leaves: a Mac selects the word.
+func wordOnMac(n int) int {
+	if platform.MacKeys {
+		return n
+	}
+	return 0
+}
+
+// looksUp are the items the menu of a text with s selected starts with.
+func looksUp(s string) []string {
+	if platform.MacKeys {
+		return []string{"Look Up \u201c" + s + "\u201d", "-"}
+	}
+	return nil
 }
 
 // So does a Text that can be selected.
@@ -42,7 +60,7 @@ func TestTransformedTextMenuAt(t *testing.T) {
 	r := tt.e.shownBox(el.node())
 	tt.RightClickAt(Point{r.X + 0.5, r.Y + r.H/2})
 	tt.CloseMenu()
-	if tn.caret != 0 || tn.anchor != 0 {
+	if tn.caret != wordOnMac(2) || tn.anchor != 0 {
 		t.Errorf("opened over its first letter, the menu put the caret at %d…%d", tn.anchor, tn.caret)
 	}
 }

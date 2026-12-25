@@ -10,6 +10,7 @@
   "copy": "Copy",
   "paste": "Paste",
   "delete": "Delete",
+  "lookUp": "Look Up “{text}”",
   "selectAll": "Select All",
   "find": "Find",
   "search": "Search",

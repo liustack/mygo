@@ -1055,7 +1055,7 @@ func (ed *textEdit) setSelection(start, end int) {
 
 // menuAt readies the input for its context menu opened at p in the
 // window: it takes the focus, and a press outside the selection moves
-// the caret there.
+// the caret there, or selects the word there, as NSTextView does on a Mac.
 func (ed *textEdit) menuAt(p Point, keys bool) {
 	e := ed.e
 	e.setFocus(ed.id, false)
@@ -1075,6 +1075,23 @@ func (ed *textEdit) menuAt(p Point, keys bool) {
 	if a, b := ed.sel(); i < a || i > b || a == b {
 		ed.setComposing("")
 		ed.caret, ed.anchor = i, i
+		if j := ed.runeAt(x, y); platform.MacKeys && j < ed.n() && ed.slice(j, j+1) != "\n" {
+			ed.anchor, ed.caret = ed.unitAt(j, 2)
+		}
 		ed.moved()
 	}
+}
+
+// lookUpText is the selection, for the menu's Look Up: none of a password.
+func (ed *textEdit) lookUpText() (string, nodeID, Point) {
+	if ed.password || ed.code != nil {
+		return "", 0, Point{}
+	}
+	a, _ := ed.sel()
+	r := ed.e.absRect(ed.id)
+	l, t, _, _ := ed.e.style(ed.id).edges()
+	k := ed.paraOf(a)
+	pa, _ := ed.edges(k)
+	p := standsAt(ed.layoutOf(k), a-pa)
+	return ed.selected(), ed.id, Point{r.X + l + p.X - ed.scrollX, r.Y + t + ed.paraTop(k) + p.Y - ed.shownY()}
 }

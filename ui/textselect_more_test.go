@@ -91,7 +91,7 @@ func TestSelectableTextContextMenu(t *testing.T) {
 	selectBetween(t, tt, "Alpha", 0, "Beta", 4)
 	p := textAt(t, tt, "Beta", 2)
 	tt.RightClickAt(p)
-	if want := []string{"Reply", "-", "Copy", "-", "Select All", "-", "After"}; !slices.Equal(tt.Menu(), want) {
+	if want := slices.Concat([]string{"Reply", "-"}, looksUp("Alpha Beta"), []string{"Copy", "-", "Select All", "-", "After"}); !slices.Equal(tt.Menu(), want) {
 		t.Fatalf("menu %q, want %q", tt.Menu(), want)
 	}
 	if err := tt.ChooseMenuItem("Reply"); err != nil {
@@ -118,7 +118,7 @@ func TestSelectableTextContextMenu(t *testing.T) {
 		t.Errorf("after Select All, copied %q", got)
 	}
 	tt.RightClickAt(textAt(t, tt, "Gamma", 2))
-	if want := []string{"Copy", "-", "Select All"}; !slices.Equal(tt.Menu(), want) {
+	if want := append(looksUp("Gamma"), "Copy", "-", "Select All"); !slices.Equal(tt.Menu(), want) {
 		t.Errorf("menu of text without one %q, want %q", tt.Menu(), want)
 	}
 	tt.CloseMenu()

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 )
@@ -80,7 +81,7 @@ func TestSelectableContainer(t *testing.T) {
 	}
 	// The context menu on the selection keeps it.
 	tt.RightClickAt(textAt(t, tt, middle, 4))
-	if !slices.Equal(tt.Menu(), []string{"Copy", "-", "Select All"}) {
+	if !slices.Equal(tt.Menu(), slices.Concat(looksUp("paragraph. A styled…"), []string{"Copy", "-", "Select All"})) {
 		t.Fatalf("selection menu: %q", tt.Menu())
 	}
 	tt.SetClipboard("")
@@ -381,11 +382,15 @@ func TestSelectableTextMenuAndCommands(t *testing.T) {
 		})
 	}, 300, 100)
 	tt.RightClickAt(textAt(t, tt, "Hello world", 2))
-	if !slices.Equal(tt.Menu(), []string{"Copy", "-", "Select All"}) {
+	if !slices.Equal(tt.Menu(), slices.Concat(looksUp("Hello"), []string{"Copy", "-", "Select All"})) {
 		t.Fatalf("menu %q", tt.Menu())
 	}
-	if err := tt.ChooseMenuItem("Copy"); err == nil {
-		t.Fatal("Copy enabled without a selection")
+	// A Mac selects the word there.
+	if err := tt.ChooseMenuItem("Copy"); (err == nil) != platform.MacKeys {
+		t.Fatalf("Copy with the caret put there: %v", err)
+	}
+	if platform.MacKeys {
+		tt.RightClickAt(textAt(t, tt, "Hello world", 2))
 	}
 	if err := tt.ChooseMenuItem("Select All"); err != nil {
 		t.Fatal(err)
@@ -441,7 +446,7 @@ func TestSelectableContainerOwnMenuAndKeys(t *testing.T) {
 	selectBetween(t, tt, "One two", 4, "Three four", 5)
 	// The context menu on the selection keeps it.
 	tt.RightClickAt(textAt(t, tt, "Three four", 2))
-	if !slices.Equal(tt.Menu(), []string{"Copy", "-", "Select All", "Extra"}) {
+	if !slices.Equal(tt.Menu(), slices.Concat(looksUp("two Three"), []string{"Copy", "-", "Select All", "Extra"})) {
 		t.Fatalf("menu %q", tt.Menu())
 	}
 	tt.SetClipboard("")
