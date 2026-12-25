@@ -89,6 +89,9 @@ func (e *engine) paint() {
 		cur.Scale = s
 		cur.MaskAtlas, cur.ColorAtlas = e.text.MaskAtlas, e.text.ColorAtlas
 		cur.Text = e.text.TextParams()
+		if e.midtone != 0 {
+			cur.Text = scene.TextIn(e.midtone)
+		}
 		// The window's background, none where the root's is not opaque:
 		// Reset leaves the one this scene had two frames ago.
 		cur.Background = scene.Color{}

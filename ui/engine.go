@@ -109,6 +109,9 @@ type engine struct {
 	regionChanged func()
 
 	width, height, scale float32
+	// midtone is what the middle gray of the color space the window's text
+	// blends in is in sRGB (platform.MidtoneSurface), or 0 for a half.
+	midtone float32
 	// laidW and laidH are the size the root was last laid out at.
 	laidW, laidH float32
 	// layClip is the active scroll-viewport clip in the local coordinates

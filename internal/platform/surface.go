@@ -383,6 +383,14 @@ type PluginViewSurface interface {
 	NewPluginView(viewType string, args []byte, h WindowHandler) (WebView, error)
 }
 
+// MidtoneSurface is a Surface that knows the color space its window blends
+// in, for text to look as the system's does there.
+type MidtoneSurface interface {
+	// Midtone returns what the middle gray of that color space is in sRGB:
+	// a half where both have the same curve.
+	Midtone() float32
+}
+
 // IdleSurface is a Surface that can give back memory once frames stop.
 type IdleSurface interface {
 	// Idle tells that no frame came for a while: the surface may give

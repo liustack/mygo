@@ -303,6 +303,21 @@ func (t TextParams) Of(g *Glyph) TextParams {
 	return t
 }
 
+// TextIn returns the parameters that make text blended in sRGB look as if
+// blended in the color space of a display whose middle gray is mid in sRGB,
+// as AppKit blends it: where mid is above a half, dark text loses a little
+// coverage and light text gains some. The background is not known: it is
+// taken to be light under dark text, and dark under light text.
+func TextIn(mid float32) TextParams {
+	d := mid - 0.5
+	if d > -1.0/255 && d < 1.0/255 {
+		return TextParams{} // within a step of the screen
+	}
+	// TextCoverage adds a(1-a)(8d·f - 4d), with f from 0 for black text to
+	// 1 for white: d less, or more, where half a pixel is covered.
+	return TextParams{GammaRatios: [4]float32{0, 0, 8 * d, -4 * d}}
+}
+
 // GammaRatios returns Direct2D's alpha correction ratios for text blended
 // at a gamma between 1 and 2.2, as Windows Terminal computes them.
 func GammaRatios(gamma float32) [4]float32 {

@@ -467,6 +467,9 @@ func (h *windowHost) size() {
 	}
 	e := h.e
 	e.setSize(float32(w), float32(ht), float32(s))
+	if m, ok := h.conn.Surface.(platform.MidtoneSurface); ok {
+		e.midtone = m.Midtone()
+	}
 	if e.touch != nil {
 		e.touch.surface(h.conn.Surface)
 	}

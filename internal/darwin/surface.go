@@ -7,6 +7,7 @@ import (
 	"image"
 	pngenc "image/png"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
 	"structs"
@@ -133,6 +134,7 @@ func armPass() {
 }
 
 type surface struct {
+	midtone  float32 // what Midtone found, or 0 to look again
 	w        *window
 	view     id
 	tracking id
@@ -481,6 +483,34 @@ func (s *surface) scale() float64 {
 		return f
 	}
 	return 1
+}
+
+// Midtone returns what the middle gray of the color space of the window, the
+// display's unless it was given one, is in sRGB. AppKit draws its text in
+// that color space: on a display whose curve is not sRGB's, half covered
+// pixels show otherwise than blended in sRGB.
+func (s *surface) Midtone() float32 {
+	if s.midtone == 0 {
+		s.midtone = midtone(send(s.w.win, "colorSpace"))
+	}
+	return s.midtone
+}
+
+// midtone returns what the middle gray of an NSColorSpace is in sRGB, a half
+// for none and for one that is not of red, green and blue.
+func midtone(space id) float32 {
+	const rgb = 1 // NSColorSpaceModelRGB
+	if space == 0 || int(send(space, "colorSpaceModel")) != rgb {
+		return 0.5
+	}
+	half := [4]float64{0.5, 0.5, 0.5, 1}
+	c := send(class("NSColor"), "colorWithColorSpace:components:count:", uintptr(space), uintptr(unsafe.Pointer(&half[0])), 4)
+	runtime.KeepAlive(&half)
+	c = send(c, "colorUsingColorSpace:", uintptr(send(class("NSColorSpace"), "sRGBColorSpace")))
+	if c == 0 {
+		return 0.5
+	}
+	return float32(msgFloat(c, sel("greenComponent")))
 }
 
 func (s *surface) Size() (float64, float64, float64) {
@@ -1541,6 +1571,7 @@ func registerSurfaceClass() {
 		}),
 		method("viewDidChangeBackingProperties", func(self id, _ objc.SEL) {
 			if s := b().surfaceOf(self); s != nil {
+				s.midtone = 0 // another display, or another profile
 				s.resized = true
 				s.send(platform.SurfaceEvent{Kind: platform.SurfaceResize})
 				send(self, "setNeedsDisplay:", 1)
