@@ -1618,6 +1618,22 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 		// keyboard, is out of view there.
 		box.Y += x.underTop * k
 		box.H = max(box.H-(x.under+x.underTop)*k, 0)
+		if x.scrollPad != nil {
+			full := box.H
+			e.handle(func() {
+				top, bottom := x.scrollPad()
+				box.Y += top * k
+				box.H = max(box.H-(top+bottom)*k, 0)
+			})
+			if y := r.Y - py - box.Y; x.virt != nil && y >= 0 {
+				// What a virtual container takes for its end is that of all
+				// of it.
+				if d := min(y+r.H+2*py-box.H, y); d > 0 {
+					x.virt.reveal(d/k, full/k)
+				}
+				return
+			}
+		}
 		if x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.

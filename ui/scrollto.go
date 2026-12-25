@@ -29,6 +29,17 @@ func (el Element) ScrollTo(x, y float32, a ...Animation) {
 	el.c.e.scrollToAt(id, x, y, a)
 }
 
+// ScrollPadding tells a scroll container, or a List, how much of its top
+// and bottom other elements cover, as a toolbar its content scrolls under:
+// an element taking the focus scrolls to where none of it is covered, as
+// the web's scroll-padding does. pad is asked each time.
+func (el Element) ScrollPadding(pad func() (top, bottom float32)) Element {
+	if id := el.node(); id != 0 {
+		el.c.e.x(id).scrollPad = pad
+	}
+	return el
+}
+
 // ScrollIntoViewOptions say how ScrollIntoView scrolls.
 type ScrollIntoViewOptions struct {
 	// Align is where the element lands in the containers around it:

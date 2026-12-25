@@ -243,6 +243,9 @@ type nodeExt struct {
 	// underTop is how far it goes on under the window's inset at the
 	// top, past where layout started it (extendUnderTop).
 	underTop float32
+	// scrollPad returns how much of its top and bottom something covers,
+	// nil when nothing does (Element.ScrollPadding).
+	scrollPad func() (top, bottom float32)
 	// over says its toolbar hid the node, as it did not fit, or the
 	// lines of the text it is in cut it (inline.go), with flagHidden:
 	// they show it again, unless the app hid it since.
