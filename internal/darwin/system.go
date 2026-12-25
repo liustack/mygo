@@ -372,6 +372,7 @@ func (t theme) Preferences() platform.Preferences {
 		// NSScrollerStyleOverlay (1) shows them while scrolling.
 		p.AlwaysShowScrollbars = sendInt(class("NSScroller"), "preferredScrollerStyle") == 0
 		p.OverlayScrollbars = !p.AlwaysShowScrollbars
+		p.ScrollbarJumps = sendBool(send(class("NSUserDefaults"), "standardUserDefaults"), "boolForKey:", uintptr(nsString("AppleScrollerPagingBehavior")))
 		// The accent, as the app's appearance draws it.
 		var c id
 		appearance := class("NSAppearance")

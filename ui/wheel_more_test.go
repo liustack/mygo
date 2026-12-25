@@ -400,9 +400,13 @@ func TestScrollbarPressStopsWheelGlide(t *testing.T) {
 		g := tt.e.barGeometry(sv.id, tt.e.absRect(sv.id))
 		track := Point{g.vTrack.X + g.vTrack.W/2, g.vTrack.Y + g.vTrack.H - 10}
 		tt.MoveTo(track)
+		was := s.Y()
 		tt.Press(track, 0)
 		tt.Release(track)
 		paged := s.Y()
+		if platform.MacKeys {
+			paged = was + 190 // it glides a page from there
+		}
 		tt.Advance(500 * time.Millisecond)
 		if math.Abs(float64(s.Y()-paged)) > 0.01 {
 			t.Fatalf("paging on track let wheel glide move offset from %v to %v", paged, s.Y())

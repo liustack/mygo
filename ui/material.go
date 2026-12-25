@@ -31,6 +31,10 @@ type Preferences struct {
 	// "Automatically based on mouse or trackpad"). ScrollbarsAuto then is
 	// ScrollbarsWhileScrolling.
 	OverlayScrollbars bool
+	// ScrollbarJumps reports that a press on a scroll bar beside its thumb
+	// brings the thumb there rather than scroll by a page: macOS's "Click
+	// in the scroll bar to: Jump to the spot that's clicked".
+	ScrollbarJumps bool
 	// Accent is the accent color the user chose, which the default themes
 	// take (Theme.WithAccent); unset where the desktop has none.
 	Accent style.Color

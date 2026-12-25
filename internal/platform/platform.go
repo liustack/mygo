@@ -1584,6 +1584,9 @@ type Preferences struct {
 	// it: macOS's "Show scroll bars: When scrolling" (or a touchpad under
 	// "Automatically based on mouse or trackpad").
 	OverlayScrollbars bool
+	// ScrollbarJumps reports that a press on a scroll bar's track brings
+	// the thumb there rather than scroll by a page (macOS).
+	ScrollbarJumps bool
 	// TextScale is how many times larger than usual text should be, as
 	// Windows's and GNOME's text size settings say; 0 or 1 for usual.
 	TextScale float64

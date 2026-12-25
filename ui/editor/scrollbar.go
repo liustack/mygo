@@ -33,8 +33,11 @@ func (s scrollbar) along() (pos, track float32) {
 }
 
 func (s ScrollbarStyle) inset() float32 {
-	if s.Flush {
+	switch {
+	case s.Flush:
 		return 0
+	case s.EndGap > 0:
+		return s.EndGap
 	}
 	return 2
 }
@@ -93,7 +96,7 @@ func (s scrollbar) thumbRect() ui.Rect {
 
 // paintTrack paints the bar's track, under the marks on it.
 func paintTrack(p *ui.Painter, s scrollbar) {
-	if s.Scrolls() && s.Style.Track.A > 0 {
+	if s.Scrolls() && s.Style.Track.A > 0 && s.Style.HoverWidth == 0 {
 		p.Fill(s.trackRect(), s.Style.Track, 0)
 	}
 }

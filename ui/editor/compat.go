@@ -65,11 +65,16 @@ type ScrollbarStyle struct {
 	// TrackWidth is the width of a bar's track and where it takes the
 	// pointer; ThumbWidth that of its thumb, 6 when 0.
 	TrackWidth, ThumbWidth float32
+	// HoverWidth is as ui.ScrollbarStyle's, which an editor's bars, painted
+	// by the editor, have none of.
+	HoverWidth float32
 	// Radius rounds the thumb, half its width when 0 unless Square.
 	Radius float32
 	Square bool
 	// Flush leaves no gap between the thumb and its track's ends.
 	Flush bool
+	// EndGap is the gap between the thumb and its track's ends, 2 when 0.
+	EndGap float32
 	// MinLength is the shortest the thumb gets, 24 when 0.
 	MinLength float32
 	// MaxLengthRatio caps the thumb's length to that fraction of the track's

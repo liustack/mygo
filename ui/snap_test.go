@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -373,12 +374,16 @@ func TestSnapScrollbarTrack(t *testing.T) {
 	tt := NewTester(cardStrip(s, style.SnapMandatory, 10, 150, style.Start), 400, 200)
 	tt.MoveTo(Point{200, 100})
 	// A press on the track past the thumb goes to the place nearest a
-	// page on, 360 DIPs, past where it was.
+	// page on, 360 DIPs, past where it was; a Mac's page is 390.
+	want := float32(300)
+	if platform.MacKeys {
+		want = 450
+	}
 	tt.Press(Point{390, 196}, 0)
 	tt.Release(Point{390, 196})
 	settle(tt)
-	if s.X() != 300 {
-		t.Errorf("a press on the track: at %v, want 300", s.X())
+	if s.X() != want {
+		t.Errorf("a press on the track: at %v, want %v", s.X(), want)
 	}
 }
 

@@ -391,12 +391,19 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		}
 		ed.barsPainted = true
 		if a := ed.ownBarAlpha(); a > 0 {
-			g, c := ed.ownBarGeometry(r), p.Theme().Resolve(p.Theme().Scrollbar)
+			g, st := ed.ownBarGeometry(r), p.Theme().ScrollbarStyle.Resolve(p.Theme())
+			in := g.style.inset()
 			if g.vertical {
-				p.Fill(g.v, c.Alpha(a), areaBarWidth/2)
+				if g.wideV > 0 {
+					p.Fill(Rect{g.v.X, g.vTrack.Y + in, g.v.W, g.vTrack.H - 2*in}, st.Track.Alpha(a*g.wideV), g.v.W/2)
+				}
+				p.Fill(g.v, st.Thumb.Alpha(a), g.v.W/2)
 			}
 			if g.horizontal {
-				p.Fill(g.h, c.Alpha(a), areaBarWidth/2)
+				if g.wideH > 0 {
+					p.Fill(Rect{g.hTrack.X + in, g.h.Y, g.hTrack.W - 2*in, g.h.H}, st.Track.Alpha(a*g.wideH), g.h.H/2)
+				}
+				p.Fill(g.h, st.Thumb.Alpha(a), g.h.H/2)
 			}
 		}
 	}
@@ -442,7 +449,8 @@ const areaBarWidth, areaBarInset = 6, 2
 // scroll bars (ownBars): the one at its right as high as its view, and a
 // NoWrap one's along its bottom as wide, each of a thumb's width and the
 // room around it, which a press takes, and whose thumb moves along all of
-// it.
+// it. Where the theme's bars grow under the pointer
+// (ScrollbarStyle.HoverWidth) these do too, and keep the same room as those.
 func (ed *textEdit) ownBarGeometry(box Rect) scrollGeometry {
 	g := scrollGeometry{style: ScrollbarStyle{Flush: true}}
 	if !ed.multi {
@@ -450,14 +458,21 @@ func (ed *textEdit) ownBarGeometry(box Rect) scrollGeometry {
 	}
 	l, t, rr, b := ed.e.style(ed.id).edges()
 	w, h := max(box.W-l-rr, 0), max(box.H-t-b, 0)
-	const sw, inset = areaBarWidth, areaBarInset
+	sw, sh, inset, gap, least := float32(areaBarWidth), float32(areaBarWidth), float32(areaBarInset), float32(0), float32(24)
+	if st := ed.e.theme.ScrollbarStyle.Resolve(ed.e.theme); st.HoverWidth > 0 {
+		g.style = st
+		g.wideV, g.wideH = ed.e.barWideAt(ed.id, 1, st), ed.e.barWideAt(ed.id, 2, st)
+		sw = st.ThumbWidth + (st.HoverWidth-st.ThumbWidth)*g.wideV
+		sh = st.ThumbWidth + (st.HoverWidth-st.ThumbWidth)*g.wideH
+		inset, gap, least = (st.TrackWidth-st.ThumbWidth)/2, st.inset(), st.MinLength
+	}
 	if total := ed.height(); total > h+0.5 && h > 0 {
 		g.vertical = true
 		g.viewH, g.contentH, g.offY = h, total, ed.scrollY
 		x := box.X + box.W - sw - inset
 		g.vTrack = Rect{x - inset, box.Y + t, sw + 2*inset, h}
-		at, length := scrollThumb(box.Y+t, h, h, total, ed.scrollY, 24, 0, 0)
-		at, length = squeezedThumb(at, length, ed.shownY()-ed.scrollY, h, 24)
+		at, length := scrollThumb(box.Y+t, h, h, total, ed.scrollY, least, 0, gap)
+		at, length = squeezedThumb(at, length, ed.shownY()-ed.scrollY, h, least)
 		g.v = Rect{x, at, sw, length}
 	}
 	if ed.noWrap {
@@ -465,10 +480,10 @@ func (ed *textEdit) ownBarGeometry(box Rect) scrollGeometry {
 			// Sideways, along the bottom.
 			g.horizontal = true
 			g.viewW, g.contentW, g.offX = w, hi-lo, ed.scrollX-lo
-			y := box.Y + box.H - sw - inset
-			g.hTrack = Rect{box.X + l, y - inset, w, sw + 2*inset}
-			at, length := scrollThumb(box.X+l, w, w, hi-lo, ed.scrollX-lo, 24, 0, 0)
-			g.h = Rect{at, y, length, sw}
+			y := box.Y + box.H - sh - inset
+			g.hTrack = Rect{box.X + l, y - inset, w, sh + 2*inset}
+			at, length := scrollThumb(box.X+l, w, w, hi-lo, ed.scrollX-lo, least, 0, gap)
+			g.h = Rect{at, y, length, sh}
 		}
 	}
 	return g

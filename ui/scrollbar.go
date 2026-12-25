@@ -1,6 +1,11 @@
 package ui
 
-import "github.com/egoist/mygo/style"
+import (
+	"time"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
 
 // Scrollbar is the scroll bar of a view that scrolls itself rather than
 // through a scroll container, as a code editor or a terminal does, laid
@@ -62,6 +67,13 @@ type ScrollbarStyle struct {
 	// ThumbWidth is the width of the thumb, in DIPs. 0 is the theme's
 	// ScrollbarWidth, 6 by default.
 	ThumbWidth float32
+	// HoverWidth is the width the thumb grows to as the pointer comes over
+	// the bar, toward the view, and keeps until the bar goes: AppKit's bars
+	// do (MacScrollbar). On a desktop that always shows bars it is as wide
+	// at all times. Track shows only with it then, as round and as wide as
+	// the thumb. 0 leaves the thumb as it is. A view that paints its own bar
+	// (Painter.Scrollbar) has none of it.
+	HoverWidth float32
 	// Radius rounds the thumb's corners, in DIPs. 0 is half ThumbWidth,
 	// unless Square.
 	Radius float32
@@ -69,8 +81,11 @@ type ScrollbarStyle struct {
 	// does. A Radius set with it rounds them instead.
 	Square bool
 	// Flush leaves no gap between the thumb and the ends of its track, as
-	// VS Code's scroll bar; otherwise it keeps 2 DIPs clear at each end.
+	// VS Code's scroll bar; otherwise it keeps EndGap clear at each end.
 	Flush bool
+	// EndGap is the gap between the thumb and each end of its track, in
+	// DIPs. 0 is 2.
+	EndGap float32
 	// MinLength is the shortest the thumb gets, in DIPs. 0 is 24.
 	MinLength float32
 	// MaxLengthRatio caps the thumb's length to that fraction of the track's
@@ -87,6 +102,20 @@ type ScrollbarStyle struct {
 	// Show is when the bars show: ScrollbarsAuto, the zero value, as the
 	// theme says.
 	Show ScrollbarShow
+}
+
+// MacScrollbar is the scroll bar of AppKit's scroll views, on a dark page or
+// a light one, as measured on macOS 27: a thumb of 6 DIPs, 3 from the edges,
+// that grows to 11 on a track under the pointer.
+//
+//	light.ScrollbarStyle, dark.ScrollbarStyle = ui.MacScrollbar(false), ui.MacScrollbar(true)
+func MacScrollbar(dark bool) ScrollbarStyle {
+	s := ScrollbarStyle{TrackWidth: 12, ThumbWidth: 6, HoverWidth: 11, EndGap: 3, MinLength: 26,
+		Thumb: style.RGBA(0, 0, 0, 0.5), Track: style.RGBA(244, 244, 244, 0.78)}
+	if dark {
+		s.Thumb, s.Track = style.RGBA(255, 255, 255, 0.55), style.RGBA(201, 201, 201, 0.1)
+	}
+	return s
 }
 
 // ScrollbarShow is when scroll bars show (ScrollbarStyle.Show). A desktop
@@ -135,6 +164,12 @@ func (s ScrollbarStyle) Resolve(t *Theme) ScrollbarStyle {
 	}
 	if s.ThumbWidth > 0 {
 		base.ThumbWidth = s.ThumbWidth
+	}
+	if s.HoverWidth > 0 {
+		base.HoverWidth = s.HoverWidth
+	}
+	if s.EndGap > 0 {
+		base.EndGap = s.EndGap
 	}
 	if s.Square {
 		base.Square, base.Radius = true, 0
@@ -207,6 +242,7 @@ func (s ScrollbarStyle) Resolve(t *Theme) ScrollbarStyle {
 	}
 	return ScrollbarStyle{
 		TrackWidth: width, ThumbWidth: thumbWidth, Radius: radius, Square: base.Square, Flush: base.Flush,
+		HoverWidth: base.HoverWidth, EndGap: base.EndGap,
 		MinLength: minLength, MaxLengthRatio: maxLengthRatio, Track: track, Thumb: thumb, Hover: hover, Active: active,
 		Show: base.Show,
 	}
@@ -257,8 +293,11 @@ func (s Scrollbar) OffsetAt(start float32) float32 {
 
 // inset is the gap between the thumb and each end of its track.
 func (s ScrollbarStyle) inset() float32 {
-	if s.Flush {
+	switch {
+	case s.Flush:
 		return 0
+	case s.EndGap > 0:
+		return s.EndGap
 	}
 	return 2
 }
@@ -297,8 +336,9 @@ func (p *Painter) ScrollbarTrack(s Scrollbar) {
 	if !s.Scrolls() {
 		return
 	}
+	// The track of a thumb that grows comes with it, which this one does not.
 	st := s.Style.Resolve(p.e.theme)
-	if st.Track.A > 0 {
+	if st.Track.A > 0 && st.HoverWidth == 0 {
 		p.Fill(s.trackRect(st), st.Track, 0)
 	}
 }
@@ -547,6 +587,8 @@ type scrollGeometry struct {
 	// v and h are the thumbs, vTrack and hTrack the tracks they move on.
 	v, h, vTrack, hTrack Rect
 	style                ScrollbarStyle
+	// wideV and wideH are how far the thumbs grew to HoverWidth, 0 to 1.
+	wideV, wideH float32
 	// The views' and contents' lengths and the offsets along each axis.
 	viewW, viewH, contentW, contentH, offX, offY float32
 }
@@ -637,6 +679,7 @@ func (e *engine) barGeometryAt(id nodeID, box Rect, shift Point) scrollGeometry 
 	g.vertical = overY && hide&barHideY == 0
 	g.horizontal = overX && hide&barHideX == 0
 	width, thumb := g.style.TrackWidth, g.style.ThumbWidth
+	g.wideV, g.wideH = e.barWideAt(id, 1, g.style), e.barWideAt(id, 2, g.style)
 	corner := float32(0)
 	if overY && overX {
 		// A bar ScrollbarAxes hides keeps its corner: the other does not
@@ -646,6 +689,8 @@ func (e *engine) barGeometryAt(id nodeID, box Rect, shift Point) scrollGeometry 
 	}
 	top, right, bottom, left := in.Top, in.Right, in.Bottom, in.Left
 	if g.vertical {
+		more := (g.style.HoverWidth - g.style.ThumbWidth) * g.wideV
+		width, thumb := width+more, thumb+more
 		track := max(box.H-top-bottom-corner, 0)
 		x := box.X + box.W - right - width
 		if rtl {
@@ -657,6 +702,8 @@ func (e *engine) barGeometryAt(id nodeID, box Rect, shift Point) scrollGeometry 
 		g.v = Rect{x + (width-thumb)/2, at, thumb, length}
 	}
 	if g.horizontal {
+		more := (g.style.HoverWidth - g.style.ThumbWidth) * g.wideH
+		width, thumb := width+more, thumb+more
 		track := max(box.W-left-right-corner, 0)
 		x := box.X + left
 		if rtl {
@@ -781,7 +828,17 @@ func (p *Painter) scrollbars(id nodeID, box Rect, xe *nodeExt, alpha float32) {
 		st.Hover = st.Hover.Alpha(flash)
 		st.Active = st.Active.Alpha(flash)
 	}
-	if st.Track.A > 0 {
+	switch {
+	case st.Track.A == 0:
+	case st.HoverWidth > 0:
+		// As wide and as round as the thumb, and there once it grew.
+		if in := st.inset(); g.vertical && g.wideV > 0 {
+			p.Fill(Rect{g.v.X, g.vTrack.Y + in, g.v.W, g.vTrack.H - 2*in}, st.Track.Alpha(g.wideV), g.v.W/2)
+		}
+		if in := st.inset(); g.horizontal && g.wideH > 0 {
+			p.Fill(Rect{g.hTrack.X + in, g.h.Y, g.hTrack.W - 2*in, g.h.H}, st.Track.Alpha(g.wideH), g.h.H/2)
+		}
+	default:
 		if g.vertical {
 			p.Fill(g.vTrack, st.Track, 0)
 		}
@@ -808,6 +865,10 @@ func (p *Painter) scrollbars(id nodeID, box Rect, xe *nodeExt, alpha float32) {
 		hc = st.Hover
 	}
 	grow := st.ThumbWidth+2 <= st.TrackWidth
+	if st.HoverWidth > 0 {
+		// Its corners are as round as they were at rest, for its width.
+		grow, st.Radius = false, st.Radius*st.HoverWidth/st.ThumbWidth
+	}
 	if g.vertical {
 		v := g.v
 		if dragV && grow && e.rtlAt(id) {
@@ -871,9 +932,85 @@ func (e *engine) overBars(p Point) {
 		e.barLeft(old)
 	}
 	if id != 0 {
+		e.widenBar(id, axis)
 		e.mark(id, dirtyPaint)
 	}
 	e.updateCursor()
+}
+
+// barWiden is how long a thumb takes to grow to ScrollbarStyle.HoverWidth:
+// AppKit's.
+const barWiden = 125 * time.Millisecond
+
+// barWide is a bar the pointer came over, along axis (1 the vertical one, 2
+// the horizontal), whose thumb grows from since on (ScrollbarStyle.HoverWidth)
+// and stays so until the bar goes, as AppKit's.
+type barWide struct {
+	id    nodeID
+	gen   uint32
+	axis  uint8
+	since time.Time
+}
+
+// widenBar has the bar of id along axis grow, unless it did.
+func (e *engine) widenBar(id nodeID, axis uint8) {
+	gen := e.n(id).gen
+	for _, w := range e.barWides {
+		if w.id == id && w.gen == gen && w.axis == axis {
+			return
+		}
+	}
+	e.barWides = append(e.barWides, barWide{id, gen, axis, e.clock()})
+	e.barGrowing = true
+	e.wake()
+}
+
+// barWideAt returns how far the bar of id along axis, which looks as st, grew
+// to its HoverWidth: 0 to 1.
+func (e *engine) barWideAt(id nodeID, axis uint8, st ScrollbarStyle) float32 {
+	if st.HoverWidth <= 0 {
+		return 0
+	}
+	if e.prefs.AlwaysShowScrollbars {
+		return 1
+	}
+	for _, w := range e.barWides {
+		if w.id != id || w.gen != e.n(id).gen || w.axis != axis {
+			continue
+		}
+		now := e.now
+		if now.IsZero() {
+			now = e.clock()
+		}
+		if e.reduceMotion {
+			return 1
+		}
+		return max(0, min(float32(now.Sub(w.since))/float32(barWiden), 1))
+	}
+	return 0
+}
+
+// tickBarWides lets the thumbs grow with the frame at now, and forgets those
+// of bars that went, or that show at rest without the pointer.
+func (e *engine) tickBarWides(now time.Time) {
+	e.barGrowing = false
+	kept := e.barWides[:0]
+	for _, w := range e.barWides {
+		if !e.alive(w.id, w.gen) {
+			continue
+		}
+		under := e.barUnder(w.id)
+		if !under && e.barFlashAlpha(w.id) == 0 {
+			e.mark(w.id, dirtyPaint)
+			continue
+		}
+		if at := w.since.Add(barWiden + 32*time.Millisecond); now.Before(at) {
+			e.barGrowing = true
+			e.mark(w.id, dirtyPaint)
+		}
+		kept = append(kept, w)
+	}
+	e.barWides = kept
 }
 
 // barPress starts dragging the thumb of the scroll container under p when
@@ -899,14 +1036,34 @@ func (e *engine) barPress(p Point) bool {
 	if vertical {
 		tStart, tLen, track = thumb.Y, thumb.H, g.vTrack.H
 	}
+	drag := barDrag{id: id, horizontal: !vertical, start: along, from: off,
+		travel: max(track-2*g.style.inset()-tLen, 0), reach: content - view}
+	_, own := xe.widget.(ownBars)
 	switch {
 	case along >= tStart && along < tStart+tLen:
-		e.barDrag = barDrag{id: id, horizontal: !vertical, start: along, from: off,
-			travel: max(track-2*g.style.inset()-tLen, 0), reach: content - view}
+		e.barDrag = drag
 		e.stopScroll(id)
+	case platform.MacKeys && !own && drag.travel > 0 && e.prefs.ScrollbarJumps != (e.mods&Alt != 0):
+		// The thumb's middle comes to the pointer, and goes on with it.
+		// Option does what the setting does not.
+		from := g.hTrack.X
+		if vertical {
+			from = g.vTrack.Y
+		}
+		drag.from = max(0, min((along-from-g.style.inset()-tLen/2)/drag.travel, 1)) * drag.reach
+		e.barDrag = drag
+		e.stopScroll(id)
+		if vertical {
+			e.scrollBar(id, xe, 0, drag.from-off)
+		} else {
+			e.scrollBar(id, xe, drag.from-off, 0)
+		}
 	default:
 		// A page toward the press.
 		page := view * 0.9
+		if platform.MacKeys {
+			page = max(view-10, view*0.5) // what NSScrollView leaves of the page before
+		}
 		if along < tStart {
 			page = -page
 		}
@@ -914,7 +1071,12 @@ func (e *engine) barPress(p Point) bool {
 		if vertical {
 			dx, dy = 0, page
 		}
-		if e.snap == nil || !e.snap.notch(id, dx, dy) {
+		switch {
+		case e.snap != nil && e.snap.notch(id, dx, dy):
+		case platform.MacKeys && !own && !e.reduceMotion:
+			e.stopScroll(id)
+			e.wheelScroll(id, dx, dy)
+		default:
 			e.scrollBar(id, xe, dx, dy)
 		}
 	}

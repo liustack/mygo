@@ -176,6 +176,10 @@ type engine struct {
 	barFlashes   []barFlash
 	barFlashStop func()
 	barFading    bool
+	// barWides are the bars the pointer came over, whose thumbs grow to
+	// ScrollbarStyle.HoverWidth, and barGrowing says any still does.
+	barWides   []barWide
+	barGrowing bool
 	// under is the innermost node under the pointer within the scroll
 	// containers it is over, which show their bars, hitScroller where
 	// hitIn finds it.
@@ -992,7 +996,7 @@ func (e *engine) wake() {
 // moves reports whether something moves from frame to frame: tracks,
 // fingers, a wheel's glide or a frame loop.
 func (e *engine) moves() bool {
-	return len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || e.barFading || e.loops != nil && e.loops.running()
+	return len(e.moving) > 0 || e.fingersMove || len(e.wheels) > 0 || e.barFading || e.barGrowing || e.loops != nil && e.loops.running()
 }
 
 // aheadHost is a host that may have frames asked for as the last starts
@@ -1031,7 +1035,7 @@ const workBits = (dirtyLayout|dirtyWindow|dirtyPaint)*(1|1<<16) | dirtyRedraw
 // needsFrame reports whether something changed that the last frame did
 // not lay out or paint, or moves.
 func (e *engine) needsFrame() bool {
-	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || len(e.tightDirty) > 0 || e.fingersMove || len(e.wheels) > 0 || e.barFading || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
+	if len(e.moving) > 0 || len(e.beforeLayout) > 0 || len(e.tightDirty) > 0 || e.fingersMove || len(e.wheels) > 0 || e.barFading || e.barGrowing || len(e.again) > 0 || e.restack || e.n(e.root).dirty&workBits != 0 || e.width != e.laidW || e.height != e.laidH {
 		return true
 	}
 	if e.access && e.accessDirty {
@@ -1114,6 +1118,9 @@ func (e *engine) frame(now time.Time) {
 	}
 	if len(e.barFlashes) > 0 {
 		e.tickBarFlashes(now)
+	}
+	if len(e.barWides) > 0 {
+		e.tickBarWides(now)
 	}
 	if e.moves() {
 		e.frameAhead()

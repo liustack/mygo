@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -195,6 +196,7 @@ func TestHiddenScrollbarPassesPress(t *testing.T) {
 	if clicks != 1 || scrollY() == 0 {
 		t.Fatalf("a press on the track showing made %d clicks and scrolled to %v, want 1 and down a page", clicks, scrollY())
 	}
+	tt.Advance(time.Second) // a Mac glides the page
 	tt.send(platform.SurfaceEvent{Kind: platform.PointerLeave})
 	tt.Frame()
 	scrolled := scrollY()

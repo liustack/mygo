@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -264,6 +265,7 @@ func TestScrollbarDragAndPage(t *testing.T) {
 	tt.MoveTo(Point{tx, 70})
 	tt.Press(Point{tx, 70}, 0)
 	tt.Release(Point{tx, 70})
+	tt.Advance(time.Second) // a Mac glides there
 	if !near(x().scrollY, was+90) {
 		t.Errorf("a press on the track scrolled from %v to %v, want a page of 90", was, x().scrollY)
 	}
