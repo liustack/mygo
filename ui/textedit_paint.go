@@ -257,7 +257,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	ed.padT, ed.padB = max(t-bw, 0), max(b-bw, 0)
 	ts := e.textStyleOf(ed.id)
 	caretW := e.caretWidth(ed.id, &ts)
-	ed.setWidth(caretRoom(w, caretW))
+	ed.setWidth(ed.wrapAt(w))
 	ed.place(w, h, caretW)
 	caret := e.caretShown(ed.id) && !ed.readOnly
 	selected := e.showsSelection(ed.id)

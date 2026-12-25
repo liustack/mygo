@@ -137,3 +137,51 @@ func TestSelectionFillsLines(t *testing.T) {
 		}
 	}
 }
+
+// The caret at the end of a full line stands in the area's padding, as in
+// AppKit's text views: a wide one takes no room from the lines, which wrap as
+// a Text as wide does. Without padding they leave it the room it needs.
+func TestWideCaretLeavesLinesTheirWidth(t *testing.T) {
+	const words = "one two three four five six"
+	var text Element
+	tt := NewTester(func() {
+		Column().Style(style.Align(style.Start)).Children(func() { text = Text(words) })
+	}, 600, 60)
+	tt.Frame()
+	full := text.Bounds().W
+
+	lines := func(padding style.Attr, more float32, dir Direction) int {
+		th := *LightTheme()
+		th.Caret = MacCaret()
+		var area *TextAreaElement
+		var line Element
+		tt := NewTester(func() {
+			Current().SetTheme(&th)
+			Column().Direction(dir).Style(style.Align(style.Start)).Children(func() {
+				line = Text(words)
+				area = TextArea(NewSignal(words)).Lines(1, 5)
+				area.Style(style.Width(full+more), style.MinWidth(0), style.MinHeight(0), padding, style.BorderWidth(0))
+			})
+		}, 600, 200)
+		tt.Frame()
+		return int(area.Bounds().H/line.Bounds().H + 0.5)
+	}
+	for _, c := range []struct {
+		name string
+		pad  style.Attr
+		more float32
+		dir  Direction
+		want int
+	}{
+		{"in its padding", style.Padding(0, 8), 16, LeftToRight, 1},
+		{"in its padding, right to left", style.Padding(0, 8), 16, RightToLeft, 1},
+		{"with one point of it", style.Padding(0, 1, 0, 0), 1 + 1, LeftToRight, 1},
+		{"with one point of it and none to spare", style.Padding(0, 1, 0, 0), 1, LeftToRight, 2},
+		{"padded where it is not", style.Padding(0, 0, 0, 8), 8, LeftToRight, 2},
+		{"without padding", style.Padding(0), 0, LeftToRight, 2},
+	} {
+		if got := lines(c.pad, c.more, c.dir); got != c.want {
+			t.Errorf("%s, the words take %d lines, want %d", c.name, got, c.want)
+		}
+	}
+}

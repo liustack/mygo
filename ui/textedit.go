@@ -620,14 +620,14 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	}
 	if maxW < inf {
 		// The width its lines wrap at, which its first baseline reads.
-		ed.setWidth(caretRoom(maxW, ed.e.caretWidth(ed.id, &tst)))
+		ed.setWidth(ed.wrapAt(maxW))
 	}
 	if ed.lines[1] <= 0 {
 		// A line for each paragraph, three at least, however they wrap
 		// at that width: the text wrapping past it scrolls.
 		return 0, lh * float32(max(len(ed.paras), 3))
 	}
-	ed.setWidth(caretRoom(maxW, ed.e.caretWidth(ed.id, &tst)))
+	ed.setWidth(ed.wrapAt(maxW))
 	limit := maxH
 	st := ed.e.style(ed.id)
 	if mh, ok := st.MaxHeight.Resolve(inf); ok && mh < inf {
@@ -674,8 +674,7 @@ func (ed *textEdit) firstBaseline() (float32, bool) {
 	st := ed.e.style(ed.id)
 	l0, t, r0, b := st.edges()
 	if n := ed.e.n(ed.id); n.laid {
-		ts := ed.e.textStyleOf(ed.id)
-		ed.setWidth(caretRoom(max(n.w-l0-r0, 0), ed.e.caretWidth(ed.id, &ts)))
+		ed.setWidth(ed.wrapAt(max(n.w-l0-r0, 0)))
 	}
 	l := ed.layoutOf(0)
 	if len(l.Lines) == 0 {
@@ -690,8 +689,27 @@ func (ed *textEdit) firstBaseline() (float32, bool) {
 	return ed.baseline, true
 }
 
-// caretRoom returns the width paragraphs wrap at in a box w wide: the
-// last cw stays for the caret.
+// wrapAt returns the width paragraphs wrap at in a content box w wide. The
+// caret at the end of a full line stands in the padding there, as in AppKit's
+// text views, so that how wide it is moves no words to the next line: only
+// what the padding does not have room for is left free. A NoWrap area's
+// lines, which scroll sideways, leave it all of it.
+func (ed *textEdit) wrapAt(w float32) float32 {
+	ts := ed.e.textStyleOf(ed.id)
+	cw := ed.e.caretWidth(ed.id, &ts)
+	if ed.multi && !ts.noWrap {
+		pad := ed.e.style(ed.id).Padding
+		if ed.e.rtlAt(ed.id) {
+			cw -= pad.Left
+		} else {
+			cw -= pad.Right
+		}
+	}
+	return caretRoom(w, max(cw, 0))
+}
+
+// caretRoom returns the width a line has in a box w wide: the last cw
+// stays for the caret.
 func caretRoom(w, cw float32) float32 {
 	if w > cw {
 		return w - cw
