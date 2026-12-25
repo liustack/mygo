@@ -24,6 +24,14 @@ type Options struct {
 	Weight Weight
 }
 
+// Metrics are the size of a symbol beside text of a font size, in DIPs, as
+// AppKit and SwiftUI lay it out, margins and all.
+type Metrics struct {
+	Width, Height float32
+	// Baseline is how far below the symbol's top the text's baseline is.
+	Baseline float32
+}
+
 // Weight is the weight of a symbol's strokes, as a font's.
 type Weight int
 

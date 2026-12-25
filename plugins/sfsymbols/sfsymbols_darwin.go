@@ -21,8 +21,12 @@ var (
 	selSymbolImage = objc.RegisterName("imageWithSystemSymbolName:accessibilityDescription:")
 	selSymbolConfg = objc.RegisterName("configurationWithPointSize:weight:")
 	selSymbolApply = objc.RegisterName("imageWithSymbolConfiguration:")
-	selCGImage     = objc.RegisterName("CGImageForProposedRect:context:hints:")
 	selSize        = objc.RegisterName("size")
+	selAlignment   = objc.RegisterName("alignmentRect")
+	selDrawInRect  = objc.RegisterName("drawInRect:")
+	selContextWith = objc.RegisterName("graphicsContextWithCGContext:flipped:")
+	selCurrent     = objc.RegisterName("currentContext")
+	selSetCurrent  = objc.RegisterName("setCurrentContext:")
 	selAlloc       = objc.RegisterName("alloc")
 	selInitBytes   = objc.RegisterName("initWithBytes:length:encoding:")
 	selRelease     = objc.RegisterName("release")
@@ -42,14 +46,10 @@ var cg struct {
 	releaseSpace func(space uintptr)
 	bitmap       func(data unsafe.Pointer, width, height, bitsPerComponent, bytesPerRow, space uintptr, info uint32) uintptr
 	releaseCtx   func(ctx uintptr)
-	draw         func(ctx uintptr, rect cgRect, img uintptr)
-	width        func(img uintptr) uintptr
-	height       func(img uintptr) uintptr
+	scale        func(ctx uintptr, x, y float64)
 
-	// poolPush and poolPop are libobjc's autorelease pools; size sends a
-	// message that returns an NSSize.
+	// poolPush and poolPop are libobjc's autorelease pools.
 	poolPush, poolPop uintptr
-	size              func(obj objc.ID, sel objc.SEL) nsSize
 }
 
 // nsSize is NSSize, which -[NSImage size] returns by value.
@@ -88,9 +88,7 @@ func loadCG() bool {
 		purego.RegisterLibFunc(&cg.releaseSpace, lib, "CGColorSpaceRelease")
 		purego.RegisterLibFunc(&cg.bitmap, lib, "CGBitmapContextCreate")
 		purego.RegisterLibFunc(&cg.releaseCtx, lib, "CGContextRelease")
-		purego.RegisterLibFunc(&cg.draw, lib, "CGContextDrawImage")
-		purego.RegisterLibFunc(&cg.width, lib, "CGImageGetWidth")
-		purego.RegisterLibFunc(&cg.height, lib, "CGImageGetHeight")
+		purego.RegisterLibFunc(&cg.scale, lib, "CGContextScaleCTM")
 		libobjc, err := purego.Dlopen("/usr/lib/libobjc.A.dylib", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 		if err != nil {
 			return
@@ -101,11 +99,6 @@ func loadCG() bool {
 		if cg.poolPop, err = purego.Dlsym(libobjc, "objc_autoreleasePoolPop"); err != nil {
 			return
 		}
-		msgSend, err := purego.Dlsym(libobjc, "objc_msgSend")
-		if err != nil {
-			return
-		}
-		purego.RegisterFunc(&cg.size, msgSend)
 		cg.ok = true
 	})
 	return cg.ok
@@ -117,12 +110,14 @@ func loadCG() bool {
 func Available() bool { return loadCG() }
 
 // shapeKey names a symbol's shape: its name, its pixels square and its
-// options. tintKey adds the color it is drawn in.
+// options, or, for one ImageAt draws, its font size and scale. tintKey adds
+// the color it is drawn in.
 type shapeKey struct {
-	name    string
-	px      int
-	natural bool
-	weight  Weight
+	name          string
+	px            int
+	natural       bool
+	points, scale float32
+	weight        Weight
 }
 
 type tintKey struct {
@@ -145,6 +140,8 @@ var (
 	// Symbol trying a variant (Fill) does not ask AppKit every frame.
 	missing = newLRU[string, struct{}](shapeLimit)
 	tinted  = newLRU[tintKey, *ui.Bitmap](tintLimit)
+	// measured holds the sizes of symbols (Measure).
+	measured = newLRU[shapeKey, Metrics](shapeLimit)
 )
 
 // Image returns the SF Symbol named name (as "gearshape"), drawn px pixels
@@ -156,12 +153,77 @@ func Image(name string, px int, col style.Color, o Options) (ui.ImageSource, boo
 		return nil, false
 	}
 	px = min(max(px, 8), maxPx)
-	sk := shapeKey{name: name, px: px, natural: o.Natural, weight: o.Weight}
+	return cached(shapeKey{name: name, px: px, natural: o.Natural, weight: o.Weight}, col, func() (*image.RGBA, bool, bool) {
+		return rasterize(name, px, o.Natural, o.Weight)
+	})
+}
+
+// ImageAt returns the SF Symbol named name as AppKit and SwiftUI draw it
+// beside text of a font size of points, at scale pixels a point: every
+// pixel of the image, whose size Measure gives, is the system's own. It is
+// false where the system has no such symbol. The result is cached, and
+// ImageAt is safe to call from any goroutine.
+func ImageAt(name string, points, scale float32, col style.Color, weight Weight) (ui.ImageSource, bool) {
+	if !loadCG() || points <= 0 || scale <= 0 || points*scale > maxPx {
+		return nil, false
+	}
+	return cached(shapeKey{name: name, points: points, scale: scale, weight: weight}, col, func() (out *image.RGBA, ok, absent bool) {
+		withPool(func() {
+			img, found := symbolImage(name, float64(points), weight)
+			if !found {
+				absent = true
+				return
+			}
+			out, ok = picture(img, float64(scale))
+		})
+		return out, ok, absent
+	})
+}
+
+// Measure returns the size AppKit and SwiftUI give the SF Symbol named name
+// beside text of a font size of points, or false where the system has no
+// such symbol.
+func Measure(name string, points float32, weight Weight) (Metrics, bool) {
+	if !loadCG() || points <= 0 {
+		return Metrics{}, false
+	}
+	k := shapeKey{name: name, points: points, weight: weight}
+	mu.Lock()
+	m, ok := measured.get(k)
+	_, absent := missing.get(name)
+	mu.Unlock()
+	if ok || absent {
+		return m, ok
+	}
+	withPool(func() {
+		var img objc.ID
+		if img, ok = symbolImage(name, float64(points), weight); !ok {
+			return
+		}
+		size := objc.Send[nsSize](img, selSize)
+		// The alignment rectangle stands on the baseline and reaches the top
+		// of the capitals.
+		base := objc.Send[cgRect](img, selAlignment).Y
+		m = Metrics{Width: float32(size.W), Height: float32(size.H), Baseline: float32(size.H - base)}
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if ok {
+		measured.put(k, m)
+	} else {
+		missing.put(name, struct{}{})
+	}
+	return m, ok
+}
+
+// cached returns the shape of sk in col, which draw rasterizes the first
+// time.
+func cached(sk shapeKey, col style.Color, draw func() (out *image.RGBA, ok, absent bool)) (ui.ImageSource, bool) {
 	tk := tintKey{shapeKey: sk, r: col.R, g: col.G, b: col.B, a: col.A}
 	mu.Lock()
 	b, ok := tinted.get(tk)
 	coverage, drawn := shapes.get(sk)
-	_, absent := missing.get(name)
+	_, absent := missing.get(sk.name)
 	mu.Unlock()
 	if ok {
 		return b, true
@@ -171,12 +233,12 @@ func Image(name string, px int, col style.Color, o Options) (ui.ImageSource, boo
 	}
 	if !drawn {
 		var absent bool
-		if coverage, drawn, absent = rasterize(name, px, o.Natural, o.Weight); !drawn {
+		if coverage, drawn, absent = draw(); !drawn {
 			// Only a name AppKit has no symbol for is remembered: another
 			// failure may not happen at another size or weight.
 			if absent {
 				mu.Lock()
-				missing.put(name, struct{}{})
+				missing.put(sk.name, struct{}{})
 				mu.Unlock()
 			}
 			return nil, false
@@ -227,87 +289,117 @@ func withPool(fn func()) {
 	fn()
 }
 
-// draw is rasterize inside the pool. absent says AppKit has no symbol of
-// the name; other failures leave it false.
-func draw(name string, px int, natural bool, weight Weight) (out *image.RGBA, ok, absent bool) {
+// symbolImage returns AppKit's image of a symbol at a font size, inside a
+// pool, or false if it has no symbol of the name.
+func symbolImage(name string, points float64, weight Weight) (objc.ID, bool) {
 	str := nsString(name)
 	defer objc.Send[objc.ID](str, selRelease)
 	img := objc.Send[objc.ID](objc.ID(objc.GetClass("NSImage")), selSymbolImage, str, objc.ID(0))
 	if img == 0 {
-		return nil, false, true
+		return 0, false
 	}
-	// A point size of px renders at the main screen's scale, 2× on a
-	// Retina screen: the canvas below scales it down, never up.
-	cfg := objc.Send[objc.ID](objc.ID(objc.GetClass("NSImageSymbolConfiguration")), selSymbolConfg, float64(px), weight.fontWeight())
-	img = objc.Send[objc.ID](img, selSymbolApply, cfg)
-	if img == 0 {
-		return nil, false, false
+	cfg := objc.Send[objc.ID](objc.ID(objc.GetClass("NSImageSymbolConfiguration")), selSymbolConfg, points, weight.fontWeight())
+	if sized := objc.Send[objc.ID](img, selSymbolApply, cfg); sized != 0 {
+		img = sized
 	}
-	points := cg.size(img, selSize)
-	cgImage := objc.Send[objc.ID](img, selCGImage, uintptr(0), uintptr(0), uintptr(0))
-	if cgImage == 0 {
-		return nil, false, false
-	}
-	w, h := int(cg.width(uintptr(cgImage))), int(cg.height(uintptr(cgImage)))
-	if w <= 0 || h <= 0 || points.W <= 0 {
-		return nil, false, false
-	}
-	// pixelsPerPoint is the scale AppKit chose for the image.
-	pixelsPerPoint := float64(w) / points.W
+	return img, true
+}
 
-	// The glyph inside its alignment margins, in a canvas of its own size.
-	src := make([]byte, w*h*4)
-	ctx, done := canvas(src, w, h)
-	if ctx == 0 {
-		return nil, false, false
+// picture has AppKit draw all of img at scale pixels a point. The image
+// holds outlines, which AppKit draws for the pixels of the context: nothing
+// scales a bitmap.
+func picture(img objc.ID, scale float64) (*image.RGBA, bool) {
+	size := objc.Send[nsSize](img, selSize)
+	w, h := int(math.Ceil(size.W*scale)), int(math.Ceil(size.H*scale))
+	if w <= 0 || h <= 0 {
+		return nil, false
 	}
-	cg.draw(ctx, cgRect{W: float64(w), H: float64(h)}, uintptr(cgImage))
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	ctx, done := canvas(out.Pix, w, h)
+	if ctx == 0 {
+		return nil, false
+	}
+	cg.scale(ctx, scale, scale)
+	class := objc.ID(objc.GetClass("NSGraphicsContext"))
+	before := objc.Send[objc.ID](class, selCurrent)
+	objc.Send[objc.ID](class, selSetCurrent, objc.Send[objc.ID](class, selContextWith, ctx, false))
+	objc.Send[objc.ID](img, selDrawInRect, cgRect{W: size.W, H: size.H})
+	objc.Send[objc.ID](class, selSetCurrent, before)
 	done()
-	minX, minY, maxX, maxY := w, h, -1, -1
-	for y := range h {
-		for x := range w {
-			if src[y*w*4+x*4+3] != 0 {
-				minX, maxX = min(minX, x), max(maxX, x)
-				minY, maxY = min(minY, y), max(maxY, y)
+	return out, true
+}
+
+// ink returns the box of the lit pixels of img.
+func ink(img *image.RGBA) image.Rectangle {
+	b := image.Rectangle{Min: img.Rect.Max, Max: img.Rect.Min}
+	for y := range img.Rect.Dy() {
+		for x := range img.Rect.Dx() {
+			if img.Pix[y*img.Stride+x*4+3] != 0 {
+				b.Min.X, b.Max.X = min(b.Min.X, x), max(b.Max.X, x+1)
+				b.Min.Y, b.Max.Y = min(b.Min.Y, y), max(b.Max.Y, y+1)
 			}
 		}
 	}
-	if maxX < 0 {
-		return nil, false, false
-	}
-	gw, gh := maxX-minX+1, maxY-minY+1
+	return b
+}
 
-	// The glyph, scaled into the box and centered.
-	dst := make([]byte, px*px*4)
-	dctx, ddone := canvas(dst, px, px)
-	if dctx == 0 {
-		return nil, false, false
-	}
+// drawScale is how many pixels a point of the symbols rasterize draws takes,
+// those of a Retina screen, which AppKit fits a symbol's outline to.
+const drawScale = 2
+
+// draw is rasterize inside the pool. absent says AppKit has no symbol of
+// the name; other failures leave it false.
+func draw(name string, px int, natural bool, weight Weight) (out *image.RGBA, ok, absent bool) {
 	const inset = 0.85
-	scale := math.Min(inset*float64(px)/float64(gw), inset*float64(px)/float64(gh))
-	if natural {
-		// Every symbol at one scale of points to pixels, whatever the
-		// screen's: rectangle.on.rectangle, of the widest, spans
-		// naturalSpan times the point size, and it, so every other, fits.
-		scale = math.Min(scale, 0.92/(naturalSpan*pixelsPerPoint))
+	// The font size to draw at, for the ink to take its share of the box:
+	// every symbol at one size with natural, where rectangle.on.rectangle,
+	// of the widest, spans naturalSpan times the font size, and it, so
+	// every other, fits.
+	points := 0.92 * float64(px) / (naturalSpan * drawScale)
+	sized := func(points float64) (*image.RGBA, image.Rectangle, bool) {
+		img, found := symbolImage(name, points, weight)
+		if !found {
+			absent = true
+			return nil, image.Rectangle{}, false
+		}
+		drawn, ok := picture(img, drawScale)
+		if !ok {
+			return nil, image.Rectangle{}, false
+		}
+		b := ink(drawn)
+		return drawn, b, !b.Empty()
 	}
-	dw, dh := float64(gw)*scale, float64(gh)*scale
-	// The image holds the glyph inside alignment margins: scale the whole
-	// image so that the glyph, and not the margins, fills the box.
-	cg.draw(dctx, cgRect{
-		X: (float64(px)-dw)/2 - float64(minX)*scale,
-		// CoreGraphics counts y up from the bottom, the rows down from the
-		// top: the margin below the glyph is the rows after maxY.
-		Y: (float64(px)-dh)/2 - float64(h-1-maxY)*scale,
-		W: float64(w) * scale,
-		H: float64(h) * scale,
-	}, uintptr(cgImage))
-	ddone()
+	img, b, ok := sized(points)
+	if !ok {
+		return nil, false, absent
+	}
+	limit := inset * float64(px)
+	if span := float64(max(b.Dx(), b.Dy())); !natural || span > limit {
+		// AppKit fits the outline to pixels, so that its span does not quite
+		// follow the font size: measured large, it does.
+		_, lb, ok := sized(maxPx / drawScale)
+		if !ok {
+			return nil, false, absent
+		}
+		points = limit * (maxPx / drawScale) / float64(max(lb.Dx(), lb.Dy()))
+		if img, b, ok = sized(points); !ok {
+			return nil, false, absent
+		}
+	}
 
+	// Its ink in the middle of the box, on whole pixels.
 	out = image.NewRGBA(image.Rect(0, 0, px, px))
-	for i := range px * px {
-		a := dst[i*4+3]
-		out.Pix[i*4+0], out.Pix[i*4+1], out.Pix[i*4+2], out.Pix[i*4+3] = a, a, a, a
+	at := image.Pt((px-b.Dx())/2, (px-b.Dy())/2)
+	for y := range b.Dy() {
+		for x := range b.Dx() {
+			p := image.Pt(at.X+x, at.Y+y)
+			if !p.In(out.Rect) {
+				continue
+			}
+			a := img.Pix[(b.Min.Y+y)*img.Stride+(b.Min.X+x)*4+3]
+			i := out.PixOffset(p.X, p.Y)
+			out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = a, a, a, a
+		}
 	}
 	return out, true, false
 }

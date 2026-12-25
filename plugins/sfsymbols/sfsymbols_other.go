@@ -14,6 +14,20 @@ func Image(name string, px int, col style.Color, o Options) (ui.ImageSource, boo
 	return nil, false
 }
 
+// ImageAt returns the SF Symbol named name as AppKit draws it beside text
+// of a font size of points, or false where the system has no such symbol.
+// Here it never has one.
+func ImageAt(name string, points, scale float32, col style.Color, weight Weight) (ui.ImageSource, bool) {
+	return nil, false
+}
+
+// Measure returns the size AppKit gives the SF Symbol named name beside
+// text of a font size of points, or false where the system has no such
+// symbol. Here it never has one.
+func Measure(name string, points float32, weight Weight) (Metrics, bool) {
+	return Metrics{}, false
+}
+
 // Available reports whether this system draws SF Symbols at all. It does
 // not.
 func Available() bool { return false }

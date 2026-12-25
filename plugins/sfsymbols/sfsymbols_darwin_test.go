@@ -6,6 +6,8 @@ import (
 	"image"
 	"testing"
 
+	"github.com/ebitengine/purego/objc"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -271,4 +273,103 @@ func TestNames(t *testing.T) {
 	if len(available) < len(list) {
 		t.Errorf("the availability list has %d names, fewer than the order's %d", len(available), len(list))
 	}
+}
+
+// TestDrawnOnce checks that a symbol's pixels are AppKit's own drawing of it,
+// not a picture of it scaled: the arms of a plus, whole pixels wide, keep
+// edges as hard as AppKit's.
+func TestDrawnOnce(t *testing.T) {
+	for _, natural := range []bool{true, false} {
+		for _, px := range []int{24, 30, 34, 40} {
+			got, ok, _ := rasterize("plus", px, natural, Regular)
+			if !ok {
+				t.Fatal("plus drew nothing")
+			}
+			// Across an arm, ink ramps up over a pixel and down over
+			// another at most: scaled ink takes more.
+			b := inkOf(got)
+			y, soft := b.Min.Y+b.Dy()/4, 0
+			for x := b.Min.X; x < b.Max.X; x++ {
+				if a := got.RGBAAt(x, y).A; a > 0 && a < 255 {
+					soft++
+				}
+			}
+			if soft > 2 {
+				t.Errorf("natural %v, %d pixels: the plus's stem has %d soft pixels across, want 2 at most", natural, px, soft)
+			}
+		}
+	}
+}
+
+// TestPoints checks that a symbol at a font size is the image AppKit makes
+// of it: its size, its baseline and every pixel.
+func TestPoints(t *testing.T) {
+	for _, name := range []string{"plus", "sidebar.left", "magnifyingglass", "folder"} {
+		for _, size := range []float32{12, 13, 15, 17} {
+			m, ok := Measure(name, size, Regular)
+			if !ok {
+				t.Fatalf("%s: no such symbol", name)
+			}
+			w, h, base := appKitSize(t, name, size)
+			if m.Width != w || m.Height != h || m.Baseline != h-base {
+				t.Errorf("%s at %v: %+v, want %vx%v with its baseline %v up", name, size, m, w, h, base)
+			}
+			src, ok := ImageAt(name, size, 2, style.Hex("#000000"), Regular)
+			if !ok {
+				t.Fatalf("%s drew nothing", name)
+			}
+			if gw, gh := src.(*ui.Bitmap).Size(); float32(gw) != 2*w || float32(gh) != 2*h {
+				t.Errorf("%s at %v: %dx%d pixels, want %vx%v", name, size, gw, gh, 2*w, 2*h)
+			}
+		}
+	}
+}
+
+// TestSymbolPoints checks that a symbol sized in points takes the box AppKit
+// gives its image, whatever order its modifiers come in, and shows the
+// pixels AppKit draws.
+func TestSymbolPoints(t *testing.T) {
+	black, white := style.RGB(0, 0, 0), style.RGB(255, 255, 255)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Start), style.Background(white)).Children(func() {
+			Symbol("sidebar.left").Points(17).Weight(Semibold).Color(black)
+		})
+	}, 60, 40)
+	tt.SetScale(2)
+	tt.Frame()
+	r, ok := tt.Find("sidebar.left")
+	m, _ := Measure("sidebar.left", 17, Semibold)
+	if !ok || r.W != m.Width || r.H != m.Height {
+		t.Fatalf("the symbol takes %v, want %vx%v", r, m.Width, m.Height)
+	}
+	var want *image.RGBA
+	withPool(func() {
+		img, _ := symbolImage("sidebar.left", 17, Semibold)
+		want, _ = picture(img, 2)
+	})
+	shot := tt.Image()
+	for y := range want.Rect.Dy() {
+		for x := range want.Rect.Dx() {
+			got, a := int(shot.RGBAAt(int(r.X*2)+x, int(r.Y*2)+y).R), int(want.RGBAAt(x, y).A)
+			if d := got - (255 - a); d > 1 || d < -1 {
+				t.Fatalf("pixel %d,%d is %d, want %d", x, y, got, 255-a)
+			}
+		}
+	}
+}
+
+// appKitSize asks AppKit for the size of a symbol's image, and how far its
+// baseline is from its bottom.
+func appKitSize(t *testing.T, name string, size float32) (w, h, base float32) {
+	t.Helper()
+	withPool(func() {
+		img, ok := symbolImage(name, float64(size), Regular)
+		if !ok {
+			t.Fatalf("%s: no such symbol", name)
+		}
+		s := objc.Send[nsSize](img, selSize)
+		a := objc.Send[cgRect](img, objc.RegisterName("alignmentRect"))
+		w, h, base = float32(s.W), float32(s.H), float32(a.Y)
+	})
+	return w, h, base
 }

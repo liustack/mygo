@@ -32,6 +32,7 @@ SwiftUI's:
 | `.Color(col)` | `.foregroundStyle(col)` |
 | `.Weight(sfsymbols.Bold)` | `.fontWeight(.bold)` |
 | `.Fill()` | `.symbolVariant(.fill)`: `trash.fill` for `trash`, the symbol itself where it has no filled variant |
+| `.Points(17)` | the symbol as AppKit draws it at that font size, pixel for pixel, in a box as wide as the symbol |
 | `.Natural()` | the size a symbol has beside others of one point size, rather than filling its box |
 | `.Fallback(svg)` | an SVG, in the symbol's color, where the system has no such symbol |
 
