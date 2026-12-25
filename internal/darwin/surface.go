@@ -696,6 +696,12 @@ func (s *surface) presentsWithTransaction() bool {
 	return l != 0 && sendBool(l, "presentsWithTransaction")
 }
 
+// sizing reports whether AppKit takes the window through sizes whose frames
+// are to show with them, drawn as it displays the view: the user resizes it.
+func (s *surface) sizing() bool {
+	return send(s.view, "inLiveResize") != 0
+}
+
 // metalLayer returns the GPU renderer's CAMetalLayer, or nil without one.
 func (s *surface) metalLayer() id {
 	sublayers := send(send(s.view, "layer"), "sublayers")
@@ -1524,7 +1530,7 @@ func registerSurfaceClass() {
 			// live resize, as zooming animates it, displays the view for
 			// each of its sizes within one pass of the run loop,
 			// committing each: those frames draw at once too.
-			if send(self, "inLiveResize") == 0 && (s.resized && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
+			if !s.sizing() && (s.resized && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
 				s.lastFrame = time.Now()
 				s.RequestFrame()
 				return
@@ -1543,10 +1549,14 @@ func registerSurfaceClass() {
 				return
 			}
 			s.due = false
-			if sendBool(send(self, "layer"), "needsDisplay") {
+			if sendBool(send(self, "layer"), "needsDisplay") && (s.sizing() || !s.resized || !s.presentsWithTransaction()) {
 				// AppKit displays the view in this pass, as after a
 				// resize (the view's needsDisplay tells nothing): the
-				// frame shows with the window's changes then.
+				// frame shows with the window's changes then. But a
+				// frame updateLayer leaves to this tick draws here: a
+				// window the app resizes again and again, as to grow it
+				// over a while, would show one frame, stretched, until
+				// it stops.
 				return
 			}
 			s.frameNow(true)
