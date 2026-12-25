@@ -89,7 +89,7 @@ func laNewFold(n int, later bool, anim *Animation, clicked func(l *ListElement[i
 						if f.clicked != nil {
 							f.clicked(f.l)
 						}
-						f.open.Set(true)
+						f.open.Set(!f.open.Peek())
 					}
 					if f.later {
 						Current().After(0, open)
@@ -177,5 +177,57 @@ func TestListHoldPlace(t *testing.T) {
 	f.tt.Frame()
 	if r, _ := rowBox(f.l, 40); r.Y+r.H != 400 || !f.l.AtEnd() {
 		t.Errorf("held in a frame where nothing changed, then a row came: it ends at %v", r.Y+r.H)
+	}
+}
+
+// HoldStill keeps the line clicked where it is as a fold closes at the end
+// too, with room left below; what comes fills the room, and the list then
+// follows its end again. Scrolling up takes the room back without a jump.
+func TestListHoldStill(t *testing.T) {
+	fold := func() (*laFold, Rect) {
+		f := laNewFold(40, false, nil, (*ListElement[int, int]).HoldStill)
+		before, _ := rowBox(f.l, 39)
+		for _, open := range []bool{true, false} {
+			if err := f.tt.Click("Message 39"); err != nil {
+				t.Fatal(err)
+			}
+			for range 5 {
+				f.tt.Frame()
+				if r, _ := rowBox(f.l, 39); r.Y != before.Y {
+					t.Fatalf("open %v: the row clicked went from %v to %v", open, before.Y, r.Y)
+				}
+			}
+			if open {
+				f.l.ScrollToEnd()
+				f.tt.Frame()
+				before, _ = rowBox(f.l, 39)
+			}
+		}
+		if r, _ := rowBox(f.l, 39); r.H != 30 || r.Y+r.H >= 400 || !f.l.AtEnd() {
+			t.Fatalf("the fold closed: the last row is at %v", r)
+		}
+		return f, before
+	}
+	f, before := fold()
+	f.n.Set(41)
+	f.tt.Frame()
+	if r, _ := rowBox(f.l, 39); r.Y != before.Y {
+		t.Errorf("a row came in the room left: the row above it went from %v to %v", before.Y, r.Y)
+	}
+	f.n.Set(60)
+	f.tt.Advance(time.Second)
+	if r, _ := rowBox(f.l, 59); r.Y+r.H != 400 {
+		t.Errorf("rows came past the bottom: the last ends at %v", r.Y+r.H)
+	}
+	f, before = fold()
+	f.l.ScrollBy(-10)
+	f.tt.Frame()
+	if r, _ := rowBox(f.l, 39); r.Y != before.Y+10 {
+		t.Errorf("scrolled up by 10: the row went from %v to %v", before.Y, r.Y)
+	}
+	f.l.ScrollToEnd()
+	f.tt.Frame()
+	if r, _ := rowBox(f.l, 39); r.Y+r.H != 400 {
+		t.Errorf("scrolled to the end: the last row ends at %v", r.Y+r.H)
 	}
 }

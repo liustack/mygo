@@ -202,6 +202,9 @@ type virtual[T any, K comparable] struct {
 	// (AtEnd), and atEndDue that it waits to hear of a change once the
 	// frame laid out.
 	follow, following, userMoved bool
+	// still keeps the view from coming down to an end above its bottom
+	// (HoldStill), and short says it does so as the last layout left it.
+	still, short bool
 	gliding, atEndDue            bool
 	glide                        *Animation
 	lagFrom                      float64
@@ -1200,6 +1203,9 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.held != nil {
 		v.keepHeld()
 	}
+	if v.want >= 0 {
+		v.still, v.short = false, false
+	}
 	// pinned says the view glides to its end, the bottom of the last row
 	// showing at bottomAt.
 	pinned, bottomAt := false, 0.0
@@ -1243,6 +1249,8 @@ func (v *virtual[T, K]) layout(full bool) {
 	var end int
 	// lead is where Justify puts rows that do not fill the view.
 	lead := 0.0
+	// refollow says the room HoldStill left is filled.
+	refollow := false
 	for range 4 {
 		if pinned {
 			lead = v.placeFromEnd(x0, t, bottomAt)
@@ -1282,6 +1290,22 @@ func (v *virtual[T, K]) layout(full bool) {
 		}
 		end = i
 		bottom := y - gap
+		if v.still && !pinned {
+			if end == v.n && below == 0 && bottom < H-0.01 && (v.anchor > 0 || v.off > 0) {
+				v.short, v.atEnd = true, true
+				break
+			}
+			// The rows reach the bottom: they did not shrink, the user
+			// scrolled up to it, or what came filled the room left, from
+			// when the end is followed again.
+			filled := v.short && !v.userMoved
+			v.still, v.short = false, false
+			if filled && v.follow {
+				v.want, v.wantAlign, v.wantPart, v.wantFrames = v.n-1, style.End, false, 0
+				v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
+				refollow = true
+			}
+		}
 		if end == v.n && below == 0 && bottom < H-0.01 && (v.anchor > 0 || v.off > 0) {
 			// The end is above the bottom of the view: back to show it at
 			// the bottom, measuring the rows above as they come.
@@ -1420,7 +1444,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.follow && (v.userMoved || v.lagFrom == 0) {
 		// Scrolled away from the end, it stops following it; back to it,
 		// it follows again.
-		v.following = v.atEnd
+		v.following = v.atEnd && !v.still || refollow
 		if v.userMoved {
 			v.lagFrom = 0
 		}

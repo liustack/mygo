@@ -971,6 +971,21 @@ func (l *ListElement[T, K]) HoldPlace() {
 	}
 }
 
+// HoldStill is HoldPlace for a change that may also take rows' height
+// away, as a fold closing near the end of a chat: the list stays where it
+// is though its rows then end above the bottom of its view, with room left
+// below them, rather than coming down to its end and moving the line
+// clicked from under the pointer. The room goes as the user scrolls up, as
+// what comes fills it, from when a list with FollowEnd follows its end
+// again, or as the app scrolls the list.
+func (l *ListElement[T, K]) HoldStill() {
+	if l.Valid() {
+		l.HoldPlace()
+		l.v.still, l.v.short = true, false
+		l.c.e.mark(l.id, dirtyWindow|dirtyPaint)
+	}
+}
+
 // AtEnd reports whether the list showed its end in its last frame: a
 // binding reading it follows it, as a button to the latest message shown
 // while the list is scrolled away from it.
