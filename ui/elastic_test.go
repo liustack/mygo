@@ -630,3 +630,28 @@ func TestElasticTextAreaThatFits(t *testing.T) {
 	}
 	p.ended()
 }
+
+// The system slows a fling down and says how far it goes with each event;
+// the content goes exactly that far, with the event, and stops with the last
+// one: no speed of our own is put on top.
+func TestMomentumGoesAsFarAsTheSystemSays(t *testing.T) {
+	p, at := elasticPage(t, 9000)
+	p.began()
+	want := float32(0)
+	for range 8 {
+		want += 12
+		p.moved(0, 12)
+	}
+	p.ended()
+	for d := float32(12); d > 0.2; d *= 0.95 {
+		want += d
+		if y := p.momentum(0, d); !within32(y, want, 0.51) || !within32(at.Y(), want, 0.01) {
+			t.Fatalf("after an event of %v it is at %v and shows at %v, want %v", d, at.Y(), y, want)
+		}
+	}
+	p.momentum(0, 0)
+	p.frames(30)
+	if !within32(at.Y(), want, 0.01) {
+		t.Errorf("it rests at %v, want where the last event left it, %v", at.Y(), want)
+	}
+}
