@@ -60,6 +60,8 @@ type Theme struct {
 	Focus           style.Color
 	FocusRingWidth  float32
 	FocusRingOffset float32
+	// Caret is how the carets of text inputs look and blink.
+	Caret CaretStyle
 	// Scrollbar colors the thumbs of scroll bars, ScrollbarWidth DIPs
 	// wide (0 is 6): the defaults of ScrollbarStyle, which overrides them
 	// where it sets a field. It styles their tracks, hover and drag

@@ -96,7 +96,7 @@ func (ed *textEdit) scrollXY(dx, dy float32) bool {
 func (ed *textEdit) extentX(w float32) (lo, hi float32) {
 	hi = w
 	ts := ed.e.textStyleOf(ed.id)
-	cw := ts.caretWidth()
+	cw := ed.e.caretWidth(ed.id, &ts)
 	for k := range ed.paras {
 		pa := &ed.paras[k]
 		lo, hi = min(lo, pa.x0), max(hi, pa.x1+cw)
@@ -256,17 +256,13 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	bw := st.BorderWidth
 	ed.padT, ed.padB = max(t-bw, 0), max(b-bw, 0)
 	ts := e.textStyleOf(ed.id)
-	caretW := ts.caretWidth()
+	caretW := e.caretWidth(ed.id, &ts)
 	ed.setWidth(caretRoom(w, caretW))
 	ed.place(w, h, caretW)
 	caret := e.caretShown(ed.id) && !ed.readOnly
 	selected := e.showsSelection(ed.id)
 	cx, cy, ch := ed.caretXY(ed.caret)
 	color, sel := ts.color, ts.selectionColor()
-	caretColor := style.Palette.Text
-	if ts.caret.IsSet() {
-		caretColor = ts.caret
-	}
 	placeholder := style.Palette.TextMuted
 	if ts.placeholder.IsSet() {
 		placeholder = ts.placeholder
@@ -377,7 +373,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			// width rounded, of one pixel at least, at a pixel's edge.
 			sc := p.scale
 			x := round((ox+cx)*sc) / sc
-			p.Fill(Rect{x, oy + cy, max(round(caretW*sc), 1) / sc, max(ch, 1)}, caretColor, 0)
+			e.paintCaret(p, ed.id, &ts, Rect{x, oy + cy, max(round(caretW*sc), 1) / sc, max(ch, 1)})
 		}
 	})
 	if ed.multi {

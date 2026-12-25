@@ -165,7 +165,7 @@ func TestTextAreaNoWrapWheel(t *testing.T) {
 	tt.Scroll(in, 1e6, 0)
 	lay := ed.layoutOf(0)
 	cw := tt.e.textStyleOf(ed.id)
-	if want := lay.Width + cw.caretWidth() - ed.viewW; abs32(ed.scrollX-want) > 0.5 {
+	if want := lay.Width + tt.e.caretWidth(ed.id, &cw) - ed.viewW; abs32(ed.scrollX-want) > 0.5 {
 		t.Errorf("scrolled to the end at %v, want %v", ed.scrollX, want)
 	}
 	// The press hits the text under it, and the caret stays where it is

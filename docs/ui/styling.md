@@ -453,6 +453,8 @@ c.SetTheme(&t)
   your own pair of themes (`c.SetThemes(nil, nil)` resets to defaults).
 - `ui.Theme` holds `Dark`, the 20 palette colors, `Radius`, `FontSize`,
   `Font`, `Spacing`, `FocusRingWidth`, `FocusRingOffset`,
+  `Caret` (a `ui.CaretStyle`: `ui.MacCaret()` is AppKit's, which
+  is rounded, takes the accent color and fades as it blinks),
   `ScrollbarWidth`, `ScrollbarStyle`, `TooltipDelay` (default `0.6s`;
   negative shows immediately) and `TooltipWarm` (how long after a tip the
   next shows immediately; negative never).

@@ -620,14 +620,14 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	}
 	if maxW < inf {
 		// The width its lines wrap at, which its first baseline reads.
-		ed.setWidth(caretRoom(maxW, tst.caretWidth()))
+		ed.setWidth(caretRoom(maxW, ed.e.caretWidth(ed.id, &tst)))
 	}
 	if ed.lines[1] <= 0 {
 		// A line for each paragraph, three at least, however they wrap
 		// at that width: the text wrapping past it scrolls.
 		return 0, lh * float32(max(len(ed.paras), 3))
 	}
-	ed.setWidth(caretRoom(maxW, tst.caretWidth()))
+	ed.setWidth(caretRoom(maxW, ed.e.caretWidth(ed.id, &tst)))
 	limit := maxH
 	st := ed.e.style(ed.id)
 	if mh, ok := st.MaxHeight.Resolve(inf); ok && mh < inf {
@@ -675,7 +675,7 @@ func (ed *textEdit) firstBaseline() (float32, bool) {
 	l0, t, r0, b := st.edges()
 	if n := ed.e.n(ed.id); n.laid {
 		ts := ed.e.textStyleOf(ed.id)
-		ed.setWidth(caretRoom(max(n.w-l0-r0, 0), ts.caretWidth()))
+		ed.setWidth(caretRoom(max(n.w-l0-r0, 0), ed.e.caretWidth(ed.id, &ts)))
 	}
 	l := ed.layoutOf(0)
 	if len(l.Lines) == 0 {
@@ -697,18 +697,6 @@ func caretRoom(w, cw float32) float32 {
 		return w - cw
 	}
 	return w
-}
-
-// caretWidth is the width of a text input's caret in the style: 1 by
-// default, and none, hidden, when negative (s.CaretWidth).
-func (ts *textStyle) caretWidth() float32 {
-	switch {
-	case ts.caretW > 0:
-		return ts.caretW
-	case ts.caretW < 0:
-		return 0
-	}
-	return 1
 }
 
 // runeOffset returns the byte offset of rune i of s.

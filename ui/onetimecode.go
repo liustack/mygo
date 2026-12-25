@@ -456,13 +456,9 @@ func (o *codeInput) draw(p *Painter, r Rect) {
 			if j == active && e.caretShown(o.id) && len(comp) == 0 {
 				// The caret, on whole device pixels, in the empty box
 				// typing fills.
-				caretColor := style.Palette.Text
-				if ts.caret.IsSet() {
-					caretColor = ts.caret
-				}
 				sc := p.scale
-				w := max(round(ts.caretWidth()*sc), 1) / sc
-				p.Fill(Rect{round(cx*sc)/sc - w/2, round((cy-lh/2)*sc) / sc, w, lh}, caretColor, 0)
+				w := max(round(e.caretWidth(o.id, &ts)*sc), 1) / sc
+				e.paintCaret(p, o.id, &ts, Rect{round(cx*sc)/sc - w/2, round((cy-lh/2)*sc) / sc, w, lh})
 			}
 		case ed.password && !composed:
 			d := max(lh*0.35, 4)
