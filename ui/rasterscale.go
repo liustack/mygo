@@ -7,11 +7,11 @@ import (
 	"github.com/egoist/mygo/internal/text"
 )
 
-// Text and kept layers (Cache, an opacity's group) under a pose or a
+// Text, paths and kept layers (Cache, an opacity's group) under a pose or a
 // Painter.Transform that draws them larger or smaller rasterize at the
 // size they show at, rather than at the window's scale, stretched: their
-// glyphs, and the layers' bitmaps, are made for the pixels they cover on
-// screen, and the transform left to them only turns, skews or moves them,
+// glyphs, their masks, and the layers' bitmaps, are made for the pixels
+// they cover on screen, and the transform left to them only turns, skews or moves them,
 // as Chromium rasterizes a layer at its ideal contents scale and
 // osu!framework's BufferedContainer draws anew on scale. That scale is the
 // transform's largest stretch around the text, or the layer, as its
@@ -107,6 +107,37 @@ func unscaled(k float32) bool {
 // its text and its layer rasterized at, once a transform scaled either.
 type scaleWatches struct {
 	text, layer scaleWatch
+	paths       pathWatch
+}
+
+// pathWatch tells whether the scales of the paths an element paints changed
+// since the paint before: ks holds each path's, in the order it paints them,
+// as of its last paint, and calls counts them in the paint under way.
+type pathWatch struct {
+	paint uint64
+	ks    []float32
+	calls int
+}
+
+// steady notes k as the scale of the element's next path, and reports
+// whether it is what that path had in the paint before, or its first.
+func (w *pathWatch) steady(paint uint64, k float32) bool {
+	if w.paint != paint {
+		// Fewer paths than before: the ones left out start again.
+		if w.calls < len(w.ks) {
+			w.ks = w.ks[:w.calls]
+		}
+		w.paint, w.calls = paint, 0
+	}
+	i := w.calls
+	w.calls++
+	if i == len(w.ks) {
+		w.ks = append(w.ks, k)
+		return true
+	}
+	last := w.ks[i]
+	w.ks[i] = k
+	return last == k
 }
 
 // scaleWatch tells whether the scale of what an element paints changed
@@ -343,6 +374,99 @@ func (gs glyphSpace) op(p *Painter, start, end int32) {
 	p.s.Ops = append(p.s.Ops, op)
 }
 
+// pathSpace is how a path draws under the painter's transform: with the
+// scale, transform and clip the painter takes meanwhile, and its points
+// moved by dx, dy pixels.
+type pathSpace struct {
+	scale  float32
+	xf     scene.Affine
+	clip   Rect
+	dx, dy float32
+}
+
+// enterPath has the painter draw a path of bounds b, in DIPs, at the scale
+// its transform shows it at, and returns the space it draws in, whose dx
+// and dy its points move by, and the one leavePath goes back to. A path the
+// transform only scales and moves then lies in the frame's own pixels, as
+// one drawn without it: its mask, drawn stretched, would show steps along
+// its edges where it shrinks, and blur them where it grows.
+func (p *Painter) enterPath(b Rect) (in, out pathSpace) {
+	out = pathSpace{scale: p.scale, xf: p.xf, clip: p.clip}
+	m := p.xf
+	if !m.Set || m.Perspective() {
+		return out, out
+	}
+	k := p.poseScale(m, (b.X+b.W/2)*p.scale, (b.Y+b.H/2)*p.scale)
+	watched := p.id != 0 && !p.copying && p.e.ext[p.id] != nil && p.e.ext[p.id].scales != nil
+	if unscaled(k) && !watched {
+		return out, out // turned or moved, as ever: nothing to watch
+	}
+	most := float32(maxRasterScale)
+	if side := max(b.W, b.H) * p.scale; side > 0 {
+		most = min(most, max(maxLayerScaled/side, 1))
+	}
+	k = max(k, minRasterScale)
+	exact := false
+	if p.id != 0 && !p.copying {
+		if exact = p.e.watches(p.id).paths.steady(p.e.paints, k); !exact {
+			// Drawn at its bucket while it changes: at k itself once it
+			// stays.
+			p.e.mark(p.id, dirtyPaint)
+		}
+	}
+	q := k
+	if !exact {
+		q = scaleBucket(k)
+	}
+	if q = min(q, most); q == 1 {
+		return out, out
+	}
+	in = out
+	in.scale = p.scale * q
+	if scalesBy(m.A, q) && scalesBy(m.D, q) && m.B == 0 && m.C == 0 {
+		in.xf, in.dx, in.dy = scene.Affine{}, m.X, m.Y
+		if in.clip != unbounded {
+			in.clip.X += m.X / in.scale
+			in.clip.Y += m.Y / in.scale
+		}
+	} else {
+		if side := max(b.W, b.H) * in.scale; turned(m) && side <= turnedPathMax {
+			// Sampled between its pixels as it turns, a mask of the size it
+			// shows at blurs; one twice as large averages into the edges it
+			// would have there.
+			q *= 2
+			in.scale = p.scale * q
+		}
+		in.xf = m.Mul(scene.Scaling(1/q, 1/q))
+	}
+	p.scale, p.xf, p.clip = in.scale, in.xf, in.clip
+	return in, out
+}
+
+// turnedPathMax is the largest side, in pixels, of a turned path whose mask
+// is twice the size it shows at: an icon, not a chart.
+const turnedPathMax = 256
+
+// turned reports whether m does more than scale along the axes and move.
+func turned(m scene.Affine) bool { return m.B != 0 || m.C != 0 }
+
+// scalesBy reports whether a transform's scale a is q, within rounding.
+func scalesBy(a, q float32) bool { return math.Abs(float64(a-q)) <= 1e-5*float64(q) }
+
+// leavePath undoes enterPath.
+func (p *Painter) leavePath(out pathSpace) { p.scale, p.xf, p.clip = out.scale, out.xf, out.clip }
+
+// moved moves the points of a path entered in s to where they lie.
+func (s pathSpace) moved(f *flatPath) {
+	if s.dx == 0 && s.dy == 0 {
+		return
+	}
+	for i := range f.pts {
+		f.pts[i][0] += s.dx
+		f.pts[i][1] += s.dy
+	}
+}
+
 // maxLayerScaled is the largest side, in pixels, a layer drawn larger
 // than at the window's scale (layerScale) takes: the window's at most, as
 // one shows on screen, unless the layer is as large at the window's scale.
@@ -396,7 +520,7 @@ func (p *Painter) layerScale(id nodeID, box Rect, side float32) (q float32, stil
 func (p *Painter) scaledLayerOp(op scene.Op, q float32, still bool) {
 	m := p.xf
 	near := func(a, b float32) bool { return abs32(a-b) < 1e-4*q }
-	if still && !m.Perspective() && near(m.A, q) && near(m.D, q) && near(m.B, 0) && near(m.C, 0) {
+	if still && !m.Perspective() && scalesBy(m.A, q) && scalesBy(m.D, q) && near(m.B, 0) && near(m.C, 0) {
 		// Its pixels the frame's: on them, as a text's glyphs are.
 		x, y := m.Point(op.Rect.X/q, op.Rect.Y/q)
 		op.Rect.X, op.Rect.Y = round(x), round(y)

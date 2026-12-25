@@ -1076,8 +1076,11 @@ func fillMask(z *vec.Rasterizer, f *flatPath, dst []byte, stride int) {
 
 // FillPath fills a path, by its FillRule.
 func (p *Painter) FillPath(path *Path, c style.Color) {
+	in, out := p.enterPath(path.Bounds())
+	defer p.leavePath(out)
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
+	in.moved(f)
 	p.drawPath(f, 0, c)
 }
 
@@ -1089,8 +1092,11 @@ func (p *Painter) FillPath(path *Path, c style.Color) {
 // atlas the frame shares: it suits icons, charts and shapes. Opaque lines
 // of StrokePolyline draw without masks on a GPU.
 func (p *Painter) StrokePath(path *Path, width float32, c style.Color) {
+	in, out := p.enterPath(path.Bounds())
+	defer p.leavePath(out)
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
+	in.moved(f)
 	p.drawPath(f, width*p.scale, c.Alpha(f.capFade(width*p.scale)))
 }
 

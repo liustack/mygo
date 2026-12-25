@@ -252,8 +252,11 @@ func (p *Painter) FillPathRadialGradient(path *Path, g RadialGradient) {
 
 // fillPathWith fills a path, or with width > 0 strokes it, with g.
 func (p *Painter) fillPathWith(path *Path, width float32, g Gradient) {
+	in, out := p.enterPath(path.Bounds())
+	defer p.leavePath(out)
 	f := &p.e.pathState().flat
 	path.flatten(f, p.scale)
+	in.moved(f)
 	p.pathPaint = g
 	c := style.RGB(255, 255, 255)
 	if width > 0 {
