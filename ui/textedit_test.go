@@ -73,9 +73,9 @@ func TestTextInputWords(t *testing.T) {
 	}
 	for _, c := range []struct{ s, want string }{
 		{"hello brave new world", "hello brave new "},
-		{"今天天气很好，我们去公园散步", "今天天气很好，我们去公园散"},
+		{"今天天气很好，我们去公园散步", dictionary("今天天气很好，我们去公园", "今天天气很好，我们去公园散")},
 		{"한국어 문장", "한국어 "},
-		{"Go语言", "Go语"},
+		{"Go语言", dictionary("Go", "Go语")},
 	} {
 		tt, v := typed(c.s)
 		tt.Key(wordMod(), KeyBackspace)
@@ -85,8 +85,8 @@ func TestTextInputWords(t *testing.T) {
 	}
 	for _, c := range []struct{ s, want string }{
 		{"hello brave new world", "hello brave new |world"},
-		{"我们去公园散步", "我们去公园散|步"},
-		{"abc语言", "abc语|言"},
+		{"我们去公园散步", dictionary("我们去公园|散步", "我们去公园散|步")},
+		{"abc语言", dictionary("abc|语言", "abc语|言")},
 	} {
 		tt, v := typed(c.s)
 		tt.Key(wordMod(), KeyLeft)
@@ -103,14 +103,14 @@ func TestTextInputWords(t *testing.T) {
 	if v.Peek() != "one three" || tt.Clipboard() != " two" {
 		t.Errorf("cut the second word: %q, clipboard %q", v.Peek(), tt.Clipboard())
 	}
-	// A double click selects one character of Chinese.
+	// A double click selects one character of Chinese, or the word.
 	s := "我们去公园散步吧"
 	tt, _ = typed(s)
 	r := box(t, tt, "field")
 	tt.ClickCount(Point{r.X + 9 + 3.5*14, r.Y + r.H/2}, 2)
 	tt.Key(Cmd, KeyC)
-	if got := tt.Clipboard(); utf8.RuneCountInString(got) != 1 || !strings.Contains(s, got) {
-		t.Errorf("double click in %q selects %q, want one character", s, got)
+	if got := tt.Clipboard(); got != dictionary("公园", "公") {
+		t.Errorf("double click in %q selects %q", s, got)
 	}
 }
 

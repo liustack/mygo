@@ -1,6 +1,7 @@
 package text
 
 import (
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -34,9 +35,9 @@ func TestWordBoundary(t *testing.T) {
 	}
 }
 
-// words walks s with next from 0 (and prev from its end) and returns the
+// wordStops walks s with next from 0 (and prev from its end) and returns the
 // offsets it stops at.
-func words(s string, step func(*Boundaries, int) int, from int) []int {
+func wordStops(s string, step func(*Boundaries, int) int, from int) []int {
 	var b Boundaries
 	b.Reset([]rune(s))
 	var stops []int
@@ -50,6 +51,9 @@ func words(s string, step func(*Boundaries, int) int, from int) []int {
 }
 
 func TestWordMovement(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("the words are the system's: TestSystemWordMovement")
+	}
 	next := (*Boundaries).NextWord
 	prev := (*Boundaries).PrevWord
 	for _, c := range []struct {
@@ -65,16 +69,19 @@ func TestWordMovement(t *testing.T) {
 		{"カタカナとabc", []int{1, 2, 3, 4, 5, 8}, []int{5, 4, 3, 2, 1, 0}},
 	} {
 		n := len([]rune(c.s))
-		if got := words(c.s, next, 0); !slices.Equal(got, c.right) {
+		if got := wordStops(c.s, next, 0); !slices.Equal(got, c.right) {
 			t.Errorf("%q: NextWord stops at %v, want %v", c.s, got, c.right)
 		}
-		if got := words(c.s, prev, n); !slices.Equal(got, c.left) {
+		if got := wordStops(c.s, prev, n); !slices.Equal(got, c.left) {
 			t.Errorf("%q: PrevWord stops at %v, want %v", c.s, got, c.left)
 		}
 	}
 }
 
 func TestWordAtCJK(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("the words are the system's: TestSystemWords")
+	}
 	s := "say 我们去，ok_1\nx"
 	var b Boundaries
 	b.Reset([]rune(s))

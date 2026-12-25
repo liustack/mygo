@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
 )
@@ -163,9 +164,18 @@ func TestRowHeights(t *testing.T) {
 	}
 }
 
+// dictionary returns what the words of a dictionary give, which macOS has,
+// or a character at a time, as elsewhere.
+func dictionary(with, without string) string {
+	if platform.MacKeys {
+		return with
+	}
+	return without
+}
+
 // TestTextInputCJKWords moves and deletes by words in Chinese, Japanese
 // and Korean as the text's word boundaries find them, and a double click
-// in Chinese selects one character.
+// in Chinese selects one character, or the word.
 func TestTextInputCJKWords(t *testing.T) {
 	typed := func(s string) (*Tester, *Signal[string]) {
 		t.Helper()
@@ -183,10 +193,10 @@ func TestTextInputCJKWords(t *testing.T) {
 	}
 	for _, c := range []struct{ s, want string }{
 		{"hello brave new world", "hello brave new "},
-		{"今天天气很好，我们去公园散步", "今天天气很好，我们去公园散"},
+		{"今天天气很好，我们去公园散步", dictionary("今天天气很好，我们去公园", "今天天气很好，我们去公园散")},
 		{"今日は直接骨を見た", "今日は直接骨を見"},
 		{"한국어 문장", "한국어 "},
-		{"Go语言", "Go语"},
+		{"Go语言", dictionary("Go", "Go语")},
 	} {
 		tt, v := typed(c.s)
 		tt.Key(wordMod(), KeyBackspace)
@@ -196,8 +206,8 @@ func TestTextInputCJKWords(t *testing.T) {
 	}
 	for _, c := range []struct{ s, want string }{
 		{"hello brave new world", "hello brave new |world"},
-		{"我们去公园散步", "我们去公园散|步"},
-		{"abc语言", "abc语|言"},
+		{"我们去公园散步", dictionary("我们去公园|散步", "我们去公园散|步")},
+		{"abc语言", dictionary("abc|语言", "abc语|言")},
 	} {
 		tt, v := typed(c.s)
 		tt.Key(wordMod(), KeyLeft)
@@ -215,7 +225,7 @@ func TestTextInputCJKWords(t *testing.T) {
 	p := Point{r.X + 12 + float32(utf8.RuneCountInString(s))*4, r.Y + r.H/2}
 	tt.ClickCount(p, 2)
 	tt.Command("copy")
-	if got := tt.Clipboard(); utf8.RuneCountInString(got) != 1 || !strings.Contains(s, got) {
-		t.Errorf("a double click in %q selects %q, want one character", s, got)
+	if got := tt.Clipboard(); utf8.RuneCountInString(got) > len([]rune(dictionary("公园", "公"))) || got == "" || !strings.Contains(s, got) {
+		t.Errorf("a double click in %q selects %q, want one character, or a word of two", s, got)
 	}
 }

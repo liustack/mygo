@@ -520,10 +520,22 @@ func (b *Boundaries) PrevGrapheme(i int) int {
 	return prev
 }
 
-// NextWord returns the end of the word after i, skipping what is between.
-// Each ideograph and kana is a word (see WordBoundary).
+// NextWord returns the end of the word after i, skipping what is between:
+// the system's words on macOS (systemWords), else each ideograph and kana
+// is a word (see WordBoundary).
 func (b *Boundaries) NextWord(i int) int {
 	n := len(b.runes)
+	if at, done := systemWords(b.runes); at != nil {
+		defer done()
+		for i < n {
+			_, end := at(i)
+			if slices.ContainsFunc(b.runes[i:end], IsWordRune) {
+				return end
+			}
+			i = end
+		}
+		return n
+	}
 	for i < n && !IsWordRune(b.runes[i]) {
 		i++
 	}
@@ -538,6 +550,17 @@ func (b *Boundaries) NextWord(i int) int {
 
 // PrevWord returns the start of the word before i.
 func (b *Boundaries) PrevWord(i int) int {
+	if at, done := systemWords(b.runes); at != nil {
+		defer done()
+		for i > 0 {
+			start, _ := at(i - 1)
+			if slices.ContainsFunc(b.runes[start:i], IsWordRune) {
+				return start
+			}
+			i = start
+		}
+		return 0
+	}
 	for i > 0 && !IsWordRune(b.runes[i-1]) {
 		i--
 	}
@@ -551,13 +574,20 @@ func (b *Boundaries) PrevWord(i int) int {
 }
 
 // WordAt returns the word, or the run of other runes, around i, within
-// its line: an ideograph or a kana is a word alone.
+// its line: the system's on macOS (systemWords), else an ideograph or a
+// kana is a word alone.
 func (b *Boundaries) WordAt(i int) (start, end int) {
 	n := len(b.runes)
 	if n == 0 {
 		return 0, 0
 	}
 	i = min(i, n-1)
+	if b.runes[i] != '\n' {
+		if at, done := systemWords(b.runes); at != nil {
+			defer done()
+			return at(i)
+		}
+	}
 	start, end = i, i
 	for start > 0 && b.runes[start-1] != '\n' && !WordBoundary(b.runes[start-1], b.runes[start]) {
 		start--
