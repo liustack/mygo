@@ -56,6 +56,12 @@ type Theme struct {
 	// Added, Deleted and Modified are the colors of changes, which tint
 	// the lines of diffs, their gutters and the words changed in them.
 	Added, Deleted, Modified style.Color
+	// LineTint is how far from Background toward Added or Deleted the
+	// changed lines of a diff go, their gutters with them, and WordTint
+	// how opaque the words changed in them are marked, both from 0 to 1:
+	// 0 keeps the viewer's own, which differ in the dark, and tint the
+	// gutters less than the lines.
+	LineTint, WordTint float32
 	// Tokens styles the kinds of tokens; a zero color is Text.
 	Tokens [tokenKinds]TokenStyle
 }
@@ -255,6 +261,12 @@ func (ct *Theme) diff(dark bool) diffColors {
 	line, gutter, word := float32(0.12), float32(0.09), float32(0.15)
 	if dark {
 		line, gutter, word = 0.2, 0.15, 0.2
+	}
+	if ct.LineTint > 0 {
+		line, gutter = ct.LineTint, ct.LineTint
+	}
+	if ct.WordTint > 0 {
+		word = ct.WordTint
 	}
 	bg := ct.Background
 	if bg.A == 0 {
