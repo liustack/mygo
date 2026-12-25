@@ -19,7 +19,16 @@ import (
 
 var (
 	selSymbolImage = objc.RegisterName("imageWithSystemSymbolName:accessibilityDescription:")
-	selSymbolConfg = objc.RegisterName("configurationWithPointSize:weight:")
+	selSymbolConfg = objc.RegisterName("configurationWithPointSize:weight:scale:")
+	selSymbolHier  = objc.RegisterName("configurationWithHierarchicalColor:")
+	selSymbolPal   = objc.RegisterName("configurationWithPaletteColors:")
+	selSymbolMulti = objc.RegisterName("configurationPreferringMulticolor")
+	selSymbolAdd   = objc.RegisterName("configurationByApplyingConfiguration:")
+	selColor       = objc.RegisterName("colorWithSRGBRed:green:blue:alpha:")
+	selArray       = objc.RegisterName("arrayWithObjects:count:")
+	selLook        = objc.RegisterName("appearanceNamed:")
+	selLookNow     = objc.RegisterName("currentAppearance")
+	selSetLook     = objc.RegisterName("setCurrentAppearance:")
 	selSymbolApply = objc.RegisterName("imageWithSymbolConfiguration:")
 	selSize        = objc.RegisterName("size")
 	selAlignment   = objc.RegisterName("alignmentRect")
@@ -118,6 +127,7 @@ type shapeKey struct {
 	natural       bool
 	points, scale float32
 	weight        Weight
+	size          Scale
 }
 
 type tintKey struct {
@@ -125,12 +135,25 @@ type tintKey struct {
 	r, g, b, a uint8
 }
 
+// paintKey is what a symbol drawn in colors of its layers' own is cached by.
+type paintKey struct {
+	shapeKey
+	mode         Mode
+	n            int
+	colors       [maxLayers][4]uint8
+	dark, strong bool
+}
+
+// maxLayers is the most layers a symbol has colors for.
+const maxLayers = 3
+
 // The caches hold the shapes AppKit drew and the bitmaps tinted from them,
 // each up to a limit, past which the least recently used goes: an app
 // that animates a symbol's color or size does not grow without end.
 const (
 	shapeLimit = 256
 	tintLimit  = 512
+	paintLimit = 256
 )
 
 var (
@@ -140,6 +163,9 @@ var (
 	// Symbol trying a variant (Fill) does not ask AppKit every frame.
 	missing = newLRU[string, struct{}](shapeLimit)
 	tinted  = newLRU[tintKey, *ui.Bitmap](tintLimit)
+	// painted holds the symbols whose layers have colors of their own, which
+	// AppKit draws anew for each set of them.
+	painted = newLRU[paintKey, *ui.Bitmap](paintLimit)
 	// measured holds the sizes of symbols (Measure).
 	measured = newLRU[shapeKey, Metrics](shapeLimit)
 )
@@ -158,36 +184,83 @@ func Image(name string, px int, col style.Color, o Options) (ui.ImageSource, boo
 	})
 }
 
+// boxed is Image with the symbol's layers colored as d says.
+func boxed(name string, px int, natural bool, d Drawing) (ui.ImageSource, bool) {
+	if d.Mode == Monochrome {
+		return Image(name, px, d.first(), Options{Natural: natural, Weight: d.Weight})
+	}
+	if !loadCG() {
+		return nil, false
+	}
+	px = min(max(px, 8), maxPx)
+	return layered(shapeKey{name: name, px: px, natural: natural, weight: d.Weight}, d, func() (out *image.RGBA, ok, absent bool) {
+		withPool(func() { out, ok, absent = draw(name, px, natural, d) })
+		return out, ok, absent
+	})
+}
+
 // ImageAt returns the SF Symbol named name as AppKit and SwiftUI draw it
 // beside text of a font size of points, at scale pixels a point: every
 // pixel of the image, whose size Measure gives, is the system's own. It is
 // false where the system has no such symbol. The result is cached, and
 // ImageAt is safe to call from any goroutine.
 func ImageAt(name string, points, scale float32, col style.Color, weight Weight) (ui.ImageSource, bool) {
-	if !loadCG() || points <= 0 || scale <= 0 || points*scale > maxPx {
-		return nil, false
-	}
-	return cached(shapeKey{name: name, points: points, scale: scale, weight: weight}, col, func() (out *image.RGBA, ok, absent bool) {
-		withPool(func() {
-			img, found := symbolImage(name, float64(points), weight)
-			if !found {
-				absent = true
-				return
-			}
-			out, ok = picture(img, float64(scale))
-		})
-		return out, ok, absent
-	})
+	src, _, ok := Draw(name, scale, Drawing{Points: points, Weight: weight, Colors: []style.Color{col}})
+	return src, ok
 }
 
 // Measure returns the size AppKit and SwiftUI give the SF Symbol named name
 // beside text of a font size of points, or false where the system has no
 // such symbol.
 func Measure(name string, points float32, weight Weight) (Metrics, bool) {
-	if !loadCG() || points <= 0 {
+	return measure(name, Drawing{Points: points, Weight: weight})
+}
+
+// Draw returns the SF Symbol named name as AppKit and SwiftUI draw it beside
+// text, in the size, the weight and the colors of d, at scale pixels a
+// point, and the size it takes there. Every pixel is the system's own. It is
+// false where the system has no such symbol. The result is cached, and Draw
+// is safe to call from any goroutine.
+func Draw(name string, scale float32, d Drawing) (ui.ImageSource, Metrics, bool) {
+	if !loadCG() || d.Points <= 0 || scale <= 0 || d.Points*scale > maxPx {
+		return nil, Metrics{}, false
+	}
+	m, ok := measure(name, d)
+	if !ok {
+		return nil, m, false
+	}
+	k := shapeKey{name: name, points: d.Points, scale: scale, weight: d.Weight, size: d.Scale}
+	draw := func() (*image.RGBA, bool, bool) { return render(name, scale, d) }
+	var src ui.ImageSource
+	if d.Mode == Monochrome {
+		src, ok = cached(k, d.first(), draw)
+	} else {
+		src, ok = layered(k, d, draw)
+	}
+	return src, m, ok
+}
+
+// render has AppKit draw a symbol at scale pixels a point.
+func render(name string, scale float32, d Drawing) (out *image.RGBA, ok, absent bool) {
+	if !loadCG() {
+		return nil, false, false
+	}
+	withPool(func() {
+		img, found := symbolImage(name, float64(d.Points), d)
+		if !found {
+			absent = true
+			return
+		}
+		out, ok = painting(img, float64(scale), d)
+	})
+	return out, ok, absent
+}
+
+func measure(name string, d Drawing) (Metrics, bool) {
+	if !loadCG() || d.Points <= 0 {
 		return Metrics{}, false
 	}
-	k := shapeKey{name: name, points: points, weight: weight}
+	k := shapeKey{name: name, points: d.Points, weight: d.Weight, size: d.Scale}
 	mu.Lock()
 	m, ok := measured.get(k)
 	_, absent := missing.get(name)
@@ -197,7 +270,7 @@ func Measure(name string, points float32, weight Weight) (Metrics, bool) {
 	}
 	withPool(func() {
 		var img objc.ID
-		if img, ok = symbolImage(name, float64(points), weight); !ok {
+		if img, ok = symbolImage(name, float64(d.Points), Drawing{Weight: d.Weight, Scale: d.Scale}); !ok {
 			return
 		}
 		size := objc.Send[nsSize](img, selSize)
@@ -214,6 +287,44 @@ func Measure(name string, points float32, weight Weight) (Metrics, bool) {
 		missing.put(name, struct{}{})
 	}
 	return m, ok
+}
+
+// first is the color of a symbol's first layer.
+func (d Drawing) first() style.Color {
+	if len(d.Colors) == 0 {
+		return style.RGB(0, 0, 0)
+	}
+	return d.Colors[0]
+}
+
+// layered returns the symbol of sk with the layers' colors of d, which draw
+// has AppKit draw the first time.
+func layered(sk shapeKey, d Drawing, draw func() (out *image.RGBA, ok, absent bool)) (ui.ImageSource, bool) {
+	k := paintKey{shapeKey: sk, mode: d.Mode, dark: d.Dark, strong: d.HighContrast}
+	for i, c := range d.Colors[:min(len(d.Colors), maxLayers)] {
+		k.colors[i], k.n = [4]uint8{c.R, c.G, c.B, c.A}, i+1
+	}
+	mu.Lock()
+	b, ok := painted.get(k)
+	_, absent := missing.get(sk.name)
+	mu.Unlock()
+	if ok || absent {
+		return b, ok
+	}
+	img, ok, absent := draw()
+	if ok {
+		b = ui.NewBitmap(img)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if absent {
+		missing.put(sk.name, struct{}{})
+	}
+	if !ok {
+		return nil, false
+	}
+	painted.put(k, b)
+	return b, true
 }
 
 // cached returns the shape of sk in col, which draw rasterizes the first
@@ -275,7 +386,7 @@ func rasterize(name string, px int, natural bool, weight Weight) (out *image.RGB
 	if !loadCG() {
 		return nil, false, false
 	}
-	withPool(func() { out, ok, absent = draw(name, px, natural, weight) })
+	withPool(func() { out, ok, absent = draw(name, px, natural, Drawing{Weight: weight}) })
 	return out, ok, absent
 }
 
@@ -289,20 +400,84 @@ func withPool(fn func()) {
 	fn()
 }
 
-// symbolImage returns AppKit's image of a symbol at a font size, inside a
-// pool, or false if it has no symbol of the name.
-func symbolImage(name string, points float64, weight Weight) (objc.ID, bool) {
+// symbolImage returns AppKit's image of a symbol at a font size, in the
+// weight, the scale and the colors of d, inside a pool, or false if it has no
+// symbol of the name.
+func symbolImage(name string, points float64, d Drawing) (objc.ID, bool) {
 	str := nsString(name)
 	defer objc.Send[objc.ID](str, selRelease)
 	img := objc.Send[objc.ID](objc.ID(objc.GetClass("NSImage")), selSymbolImage, str, objc.ID(0))
 	if img == 0 {
 		return 0, false
 	}
-	cfg := objc.Send[objc.ID](objc.ID(objc.GetClass("NSImageSymbolConfiguration")), selSymbolConfg, points, weight.fontWeight())
+	class := objc.ID(objc.GetClass("NSImageSymbolConfiguration"))
+	cfg := objc.Send[objc.ID](class, selSymbolConfg, points, d.Weight.fontWeight(), int(d.Scale)+2) // NSImageSymbolScaleMedium is 2
+	switch d.Mode {
+	case Hierarchical:
+		cfg = objc.Send[objc.ID](cfg, selSymbolAdd, objc.Send[objc.ID](class, selSymbolHier, nsColor(d.first())))
+	case Palette:
+		cols := []objc.ID{nsColor(d.first())}
+		for _, c := range d.Colors[min(1, len(d.Colors)):min(len(d.Colors), maxLayers)] {
+			cols = append(cols, nsColor(c))
+		}
+		list := objc.Send[objc.ID](objc.ID(objc.GetClass("NSArray")), selArray, unsafe.Pointer(&cols[0]), uint(len(cols)))
+		runtime.KeepAlive(cols)
+		cfg = objc.Send[objc.ID](cfg, selSymbolAdd, objc.Send[objc.ID](class, selSymbolPal, list))
+	case Multicolor:
+		cfg = objc.Send[objc.ID](cfg, selSymbolAdd, objc.Send[objc.ID](class, selSymbolMulti))
+	}
 	if sized := objc.Send[objc.ID](img, selSymbolApply, cfg); sized != 0 {
 		img = sized
 	}
 	return img, true
+}
+
+// nsColor returns c as an NSColor, inside a pool.
+func nsColor(c style.Color) objc.ID {
+	part := func(v uint8) float64 { return float64(v) / 255 }
+	return objc.Send[objc.ID](objc.ID(objc.GetClass("NSColor")), selColor, part(c.R), part(c.G), part(c.B), part(c.A))
+}
+
+// painting is picture in the look and the colors of d.
+func painting(img objc.ID, scale float64, d Drawing) (*image.RGBA, bool) {
+	if d.Mode != Multicolor {
+		return picture(img, scale)
+	}
+	// The colors of a symbol's own are the current appearance's. It is the
+	// thread's, which withPool keeps this goroutine on.
+	name := "NSAppearanceNameAqua"
+	switch {
+	case d.Dark && d.HighContrast:
+		name = "NSAppearanceNameAccessibilityDarkAqua"
+	case d.Dark:
+		name = "NSAppearanceNameDarkAqua"
+	case d.HighContrast:
+		name = "NSAppearanceNameAccessibilityAqua"
+	}
+	str := nsString(name)
+	defer objc.Send[objc.ID](str, selRelease)
+	class := objc.ID(objc.GetClass("NSAppearance"))
+	before := objc.Send[objc.ID](class, selLookNow)
+	objc.Send[objc.ID](class, selSetLook, objc.Send[objc.ID](class, selLook, str))
+	out, ok := picture(img, scale)
+	objc.Send[objc.ID](class, selSetLook, before)
+	if ok {
+		inkBlack(out, d.first())
+	}
+	return out, ok
+}
+
+// inkBlack colors what is black in img: AppKit leaves black, for the view
+// to color, the layers that have no color of their own.
+func inkBlack(img *image.RGBA, col style.Color) {
+	for i := 0; i < len(img.Pix); i += 4 {
+		p := img.Pix[i : i+4]
+		if p[3] == 0 || p[0]|p[1]|p[2] != 0 {
+			continue
+		}
+		a := uint16(p[3]) * uint16(col.A) / 255
+		p[0], p[1], p[2], p[3] = uint8(uint16(col.R)*a/255), uint8(uint16(col.G)*a/255), uint8(uint16(col.B)*a/255), uint8(a)
+	}
 }
 
 // picture has AppKit draw all of img at scale pixels a point. The image
@@ -349,7 +524,7 @@ const drawScale = 2
 
 // draw is rasterize inside the pool. absent says AppKit has no symbol of
 // the name; other failures leave it false.
-func draw(name string, px int, natural bool, weight Weight) (out *image.RGBA, ok, absent bool) {
+func draw(name string, px int, natural bool, d Drawing) (out *image.RGBA, ok, absent bool) {
 	const inset = 0.85
 	// The font size to draw at, for the ink to take its share of the box:
 	// every symbol at one size with natural, where rectangle.on.rectangle,
@@ -357,12 +532,12 @@ func draw(name string, px int, natural bool, weight Weight) (out *image.RGBA, ok
 	// every other, fits.
 	points := 0.92 * float64(px) / (naturalSpan * drawScale)
 	sized := func(points float64) (*image.RGBA, image.Rectangle, bool) {
-		img, found := symbolImage(name, points, weight)
+		img, found := symbolImage(name, points, d)
 		if !found {
 			absent = true
 			return nil, image.Rectangle{}, false
 		}
-		drawn, ok := picture(img, drawScale)
+		drawn, ok := painting(img, drawScale, d)
 		if !ok {
 			return nil, image.Rectangle{}, false
 		}
@@ -396,9 +571,9 @@ func draw(name string, px int, natural bool, weight Weight) (out *image.RGBA, ok
 			if !p.In(out.Rect) {
 				continue
 			}
-			a := img.Pix[(b.Min.Y+y)*img.Stride+(b.Min.X+x)*4+3]
+			from := img.Pix[(b.Min.Y+y)*img.Stride+(b.Min.X+x)*4:]
 			i := out.PixOffset(p.X, p.Y)
-			out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = a, a, a, a
+			copy(out.Pix[i:i+4], from[:4])
 		}
 	}
 	return out, true, false

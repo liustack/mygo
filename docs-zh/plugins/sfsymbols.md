@@ -25,6 +25,10 @@ sfsymbols.Symbol("sparkles").Fallback(sparklesSVG) // where the system has none
 | `.Color(col)` | `.foregroundStyle(col)` |
 | `.Weight(sfsymbols.Bold)` | `.fontWeight(.bold)` |
 | `.Fill()` | `.symbolVariant(.fill)`：`trash` 用 `trash.fill`，符号没有填充变体时用符号本身 |
+| `.Scale(sfsymbols.LargeScale)` | `.imageScale(.large)`，用于以 `Points` 定大小的符号 |
+| `.Hierarchical()` | `.symbolRenderingMode(.hierarchical)`：靠后的图层用更淡的 `Color` |
+| `.Palette(white, red)` | `.foregroundStyle(.white, .red)`：每个图层各用一种颜色 |
+| `.Multicolor()` | `.symbolRenderingMode(.multicolor)`：系统自己的颜色，没有自带颜色的图层用 `Color` |
 | `.Natural()` | 符号与同字号的其他符号并排时的大小，而不是填满自己的盒子 |
 | `.Fallback(svg)` | 系统没有该符号时使用的 SVG，采用符号的颜色 |
 
@@ -32,7 +36,19 @@ sfsymbols.Symbol("sparkles").Fallback(sparklesSVG) // where the system has none
 
 在按基线对齐的行（`s.Align(s.Baseline)`）中，符号像 SwiftUI 那样坐在文本的基线上：它的中点位于主题字体在该字号下大写字母高度的一半。
 
-与 SwiftUI 不同，它不跟随所在元素的文本颜色（而是使用主题的文本颜色，或 `Color` 指定的颜色），也不支持以多种颜色绘制多色符号和分层符号。
+与 SwiftUI 不同，它不跟随所在元素的文本颜色，而是使用主题的文本颜色，或 `Color` 指定的颜色。
+
+### 分层上色
+
+放在文字旁边时，用 `Points` 按字号定大小，粗细与文字相同：盒子与符号一样宽，每个像素都是 AppKit 画的。`Scale` 让它更小或更大，笔画粗细不变：侧栏图标用 `LargeScale`，文字行里的用中间一档。
+
+只有一种颜色的符号，镂空处会透出底下的颜色，所以实心徽标里的记号在白底上是白的，在深色底上是深的。用 `Palette` 让记号始终是白的：
+
+```go
+sfsymbols.Symbol("checkmark.circle.fill").Points(13).Palette(white, green)
+```
+
+颜色可以来自 `s.Palette`、`s.LightDark` 或 `s.HighContrast`，符号会跟随主题。`Multicolor` 按主题的外观取系统的颜色。
 
 ## 名称
 
@@ -42,6 +58,7 @@ sfsymbols.Symbol("sparkles").Fallback(sparklesSVG) // where the system has none
 
 用 `ui.Painter` 绘制时，`Image(name, px, col, opts)` 返回名为 `name`（如 `"gearshape"`）的符号，以 `col` 颜色绘制为 `px` 像素见方，作为 `ui.ImageSource`。系统没有该符号时它返回 false：在另一个操作系统上，或缺少该符号的 macOS 上。`Available` 报告系统是否绘制 SF Symbols。
 
+- `Draw(name, scale, drawing)` 返回文字旁边的符号，大小、粗细、档位和各图层的颜色由 `Drawing` 指定，每点 `scale` 个像素，并返回它占的大小。
 - `opts` 含有 `Natural` 和 `Weight`，与 `Symbol` 的修饰符相同。
 - `px` 限于 8 到 512；像素尺寸超过此范围的 `Symbol` 会从 512 放大。请按 DIP 尺寸的两倍或三倍绘制，让符号在任何显示器上都保持锐利。
 - 默认情况下，符号图形会填满边界框，居中并留少量内边距。`Options{Natural: true}` 改为以统一比例绘制所有符号，保留同字号符号并排时的相对大小：十字形比宽矩形小，以维持 SF Symbols 的视觉平衡。

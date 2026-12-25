@@ -344,7 +344,7 @@ func TestSymbolPoints(t *testing.T) {
 	}
 	var want *image.RGBA
 	withPool(func() {
-		img, _ := symbolImage("sidebar.left", 17, Semibold)
+		img, _ := symbolImage("sidebar.left", 17, Drawing{Weight: Semibold})
 		want, _ = picture(img, 2)
 	})
 	shot := tt.Image()
@@ -363,7 +363,7 @@ func TestSymbolPoints(t *testing.T) {
 func appKitSize(t *testing.T, name string, size float32) (w, h, base float32) {
 	t.Helper()
 	withPool(func() {
-		img, ok := symbolImage(name, float64(size), Regular)
+		img, ok := symbolImage(name, float64(size), Drawing{})
 		if !ok {
 			t.Fatalf("%s: no such symbol", name)
 		}

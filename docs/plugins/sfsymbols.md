@@ -33,6 +33,10 @@ SwiftUI's:
 | `.Weight(sfsymbols.Bold)` | `.fontWeight(.bold)` |
 | `.Fill()` | `.symbolVariant(.fill)`: `trash.fill` for `trash`, the symbol itself where it has no filled variant |
 | `.Points(17)` | the symbol as AppKit draws it at that font size, pixel for pixel, in a box as wide as the symbol |
+| `.Scale(sfsymbols.LargeScale)` | `.imageScale(.large)`, of a symbol sized by `Points` |
+| `.Hierarchical()` | `.symbolRenderingMode(.hierarchical)`: the layers behind in less of `Color` |
+| `.Palette(white, red)` | `.foregroundStyle(.white, .red)`: each layer in a color of its own |
+| `.Multicolor()` | `.symbolRenderingMode(.multicolor)`: the system's own colors, and `Color` for the layers that have none |
 | `.Natural()` | the size a symbol has beside others of one point size, rather than filling its box |
 | `.Fallback(svg)` | an SVG, in the symbol's color, where the system has no such symbol |
 
@@ -47,8 +51,26 @@ the text's baseline as SwiftUI's do: its middle goes halfway up the
 capital letters of the theme's font at its size.
 
 What it doesn't do, unlike SwiftUI: follow the text color of the element
-it is in (it takes the theme's, or `Color`), or draw multicolor and
-hierarchical symbols in more than one color.
+it is in. It takes the theme's, or `Color`.
+
+### Layers of color
+
+Beside text, size a symbol by `Points`, the font size, and give it the
+text's weight: its box is then as wide as the symbol, and every pixel is
+AppKit's. `Scale` makes it smaller or larger there with strokes as heavy:
+a sidebar's icons are `LargeScale`, those in a row of text the middle one.
+
+A symbol of one color shows what it is on through its holes, so that the
+mark in a filled badge is white on a white page and dark on a dark one.
+`Palette` keeps the mark white:
+
+```go
+sfsymbols.Symbol("checkmark.circle.fill").Points(13).Palette(white, green)
+```
+
+The colors may be of `s.Palette`, `s.LightDark` or `s.HighContrast`: the
+symbol follows the theme. `Multicolor` takes the system's colors for the
+look of the theme.
 
 ## Names
 
@@ -68,6 +90,9 @@ For drawing with a `ui.Painter`, `Image(name, px, col, opts)` returns the symbol
 another OS, or on a macOS that lacks it. `Available` reports whether the
 system draws SF Symbols at all.
 
+- `Draw(name, scale, drawing)` returns a symbol beside text instead, in the
+  size, the weight, the scale and the layers' colors of a `Drawing`, at
+  `scale` pixels a point, and the size it takes.
 - `opts` holds `Natural` and `Weight`, as Symbol's modifiers.
 - `px` is limited to 8 through 512; a Symbol larger than that in pixels
   is scaled up from 512. Draw at two or three times the size in

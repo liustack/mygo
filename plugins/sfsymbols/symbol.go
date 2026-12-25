@@ -21,6 +21,9 @@ type symbol struct {
 	name     string
 	color    style.Color
 	weight   Weight
+	scale    Scale
+	mode     Mode
+	layers   []style.Color // Palette's
 	fill     bool
 	natural  bool
 	fallback *ui.SVG
@@ -124,13 +127,27 @@ func (e SymbolElement) fit(size float32) {
 // variant returns the name of the symbol drawn at its points, filled where
 // it has a filled variant and Fill asks for it, and its size.
 func (s *symbol) variant() (string, Metrics, bool) {
+	d := Drawing{Points: s.points, Weight: s.weight, Scale: s.scale}
 	if s.fill {
-		if m, ok := Measure(s.name+".fill", s.points, s.weight); ok {
+		if m, ok := measure(s.name+".fill", d); ok {
 			return s.name + ".fill", m, true
 		}
 	}
-	m, ok := Measure(s.name, s.points, s.weight)
+	m, ok := measure(s.name, d)
 	return s.name, m, ok
+}
+
+// drawing is how the symbol draws in theme t.
+func (s *symbol) drawing(t *ui.Theme) Drawing {
+	d := Drawing{Points: s.points, Weight: s.weight, Scale: s.scale, Mode: s.mode, Dark: t.Dark, HighContrast: t.HighContrast}
+	if s.mode != Palette {
+		d.Colors = []style.Color{t.Resolve(s.color)}
+		return d
+	}
+	for _, c := range s.layers {
+		d.Colors = append(d.Colors, t.Resolve(c))
+	}
+	return d
 }
 
 // refit fits the box of a symbol sized in points anew, as its size follows
@@ -147,6 +164,46 @@ func (e SymbolElement) refit() {
 func (e SymbolElement) Color(col style.Color) SymbolElement {
 	if e.s != nil {
 		e.s.color = col
+		e.Repaint()
+	}
+	return e
+}
+
+// Scale draws a symbol sized by Points smaller or larger beside its text, its
+// strokes as heavy, as SwiftUI's imageScale: a sidebar's icons are
+// LargeScale.
+func (e SymbolElement) Scale(sc Scale) SymbolElement {
+	if e.s != nil {
+		e.s.scale = sc
+		e.refit()
+	}
+	return e
+}
+
+// Hierarchical draws the symbol's first layer in its color and those behind
+// it in less of the same, as SwiftUI's symbolRenderingMode(.hierarchical).
+func (e SymbolElement) Hierarchical() SymbolElement { return e.as(Hierarchical) }
+
+// Multicolor draws the symbol in the system's own colors for it, and the
+// layers that have none in its Color, as SwiftUI's
+// symbolRenderingMode(.multicolor).
+func (e SymbolElement) Multicolor() SymbolElement { return e.as(Multicolor) }
+
+// Palette draws the symbol's layers each in a color of its own, the first
+// layer in the first, as SwiftUI's foregroundStyle of several styles. Colors
+// of style.Palette and of style.LightDark follow the theme.
+//
+//	sfsymbols.Symbol("checkmark.circle.fill").Palette(white, green) // a white mark on green
+func (e SymbolElement) Palette(layers ...style.Color) SymbolElement {
+	if e.s != nil {
+		e.s.layers = layers
+	}
+	return e.as(Palette)
+}
+
+func (e SymbolElement) as(m Mode) SymbolElement {
+	if e.s != nil {
+		e.s.mode = m
 		e.Repaint()
 	}
 	return e
@@ -193,9 +250,12 @@ func (e SymbolElement) Fallback(svg *ui.SVG) SymbolElement {
 }
 
 func (s *symbol) paint(p *ui.Painter, r ui.Rect) {
+	// The bitmap is in the colors as the theme shows them: a change of the
+	// theme paints it again, in the new one's.
+	d := s.drawing(p.Theme())
 	if s.points > 0 {
 		if name, m, ok := s.variant(); ok {
-			if src, ok := ImageAt(name, s.points, max(p.Scale(), 1), p.Theme().Resolve(s.color), s.weight); ok {
+			if src, _, ok := Draw(name, max(p.Scale(), 1), d); ok {
 				p.Image(src, ui.Rect{X: r.X + (r.W-m.Width)/2, Y: r.Y + (r.H-m.Height)/2, W: m.Width, H: m.Height}, ui.Contain)
 				return
 			}
@@ -211,17 +271,13 @@ func (s *symbol) paint(p *ui.Painter, r ui.Rect) {
 		scale = 1
 	}
 	px := int(math.Ceil(float64(side * scale)))
-	o := Options{Natural: s.natural, Weight: s.weight}
-	// The bitmap is tinted in the color as the theme shows it: a change
-	// of the theme paints it again, in the new one's.
-	col := p.Theme().Resolve(s.color)
 	if s.fill {
-		if src, ok := Image(s.name+".fill", px, col, o); ok {
+		if src, ok := boxed(s.name+".fill", px, s.natural, d); ok {
 			p.Image(src, box, ui.Contain)
 			return
 		}
 	}
-	if src, ok := Image(s.name, px, col, o); ok {
+	if src, ok := boxed(s.name, px, s.natural, d); ok {
 		p.Image(src, box, ui.Contain)
 		return
 	}

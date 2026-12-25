@@ -21,12 +21,22 @@ func ImageAt(name string, points, scale float32, col style.Color, weight Weight)
 	return nil, false
 }
 
+// Draw returns the SF Symbol named name as d says, and its size, or false
+// where the system has no such symbol. Here it never has one.
+func Draw(name string, scale float32, d Drawing) (ui.ImageSource, Metrics, bool) {
+	return nil, Metrics{}, false
+}
+
 // Measure returns the size AppKit gives the SF Symbol named name beside
 // text of a font size of points, or false where the system has no such
 // symbol. Here it never has one.
 func Measure(name string, points float32, weight Weight) (Metrics, bool) {
 	return Metrics{}, false
 }
+
+func measure(name string, d Drawing) (Metrics, bool) { return Metrics{}, false }
+
+func boxed(name string, px int, natural bool, d Drawing) (ui.ImageSource, bool) { return nil, false }
 
 // Available reports whether this system draws SF Symbols at all. It does
 // not.
