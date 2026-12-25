@@ -206,8 +206,8 @@ func TestScrollbarsOverlayFlashAndFade(t *testing.T) {
 		if tt.FrameRequested() {
 			t.Error("mid-hold asked for frames")
 		}
-		// Mid-fade (~825ms after scroll): partially translucent (blended toward white) and fading.
-		tt.Advance(500 * time.Millisecond)
+		// Mid-fade (~600ms after scroll): partially translucent (blended toward white) and fading.
+		tt.Advance(300 * time.Millisecond)
 		mid := at(tx, ty)
 		if mid == asRGBA(thumb) || mid == white {
 			t.Fatalf("mid-fade: thumb pixel = %v, want blended between %v and %v", mid, thumb, white)
@@ -330,7 +330,7 @@ func TestScrollbarsOverlayFlashAndFade(t *testing.T) {
 		tt.MoveTo(Point{230, 130})
 		a.ScrollTo(0, 50)
 		tt.Frame()
-		tt.Advance(800 * time.Millisecond)
+		tt.Advance(600 * time.Millisecond)
 		if !tt.e.barFading {
 			t.Fatal("first container did not enter fade")
 		}

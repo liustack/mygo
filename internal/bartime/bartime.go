@@ -7,8 +7,8 @@ import "time"
 
 const (
 	// Hold is how long a bar stays after its view scrolled, and Fade how
-	// long it takes to fade out then.
-	Hold = 700 * time.Millisecond
+	// long it takes to fade out then: AppKit's, as measured on macOS 27.
+	Hold = 500 * time.Millisecond
 	Fade = 250 * time.Millisecond
 )
 
