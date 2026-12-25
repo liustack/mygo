@@ -60,6 +60,10 @@ type Theme struct {
 	Focus           style.Color
 	FocusRingWidth  float32
 	FocusRingOffset float32
+	// SelectionFillsLines has the selection of a TextArea reach the end of
+	// its box on each line it goes on past, as AppKit's text views show
+	// it, rather than end with the line's text.
+	SelectionFillsLines bool
 	// Caret is how the carets of text inputs look and blink.
 	Caret CaretStyle
 	// Scrollbar colors the thumbs of scroll bars, ScrollbarWidth DIPs

@@ -455,6 +455,8 @@ c.SetTheme(&t)
   `Font`, `Spacing`, `FocusRingWidth`, `FocusRingOffset`,
   `Caret` (a `ui.CaretStyle`: `ui.MacCaret()` is AppKit's, which
   is rounded, takes the accent color and fades as it blinks),
+  `SelectionFillsLines` (the selection of a `TextArea` reaches the end of
+  its box on the lines it goes on past, as in AppKit),
   `ScrollbarWidth`, `ScrollbarStyle`, `TooltipDelay` (default `0.6s`;
   negative shows immediately) and `TooltipWarm` (how long after a tip the
   next shows immediately; negative never).

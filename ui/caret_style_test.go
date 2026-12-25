@@ -88,3 +88,52 @@ func TestCaretStyleOfTheInput(t *testing.T) {
 		t.Errorf("the caret is %v wide, want the input's 5", w)
 	}
 }
+
+// The selection of a text area reaches the end of its box on the lines it
+// goes on past, broken by the width or by a newline, and ends with the text
+// on its last, once the theme says so.
+func TestSelectionFillsLines(t *testing.T) {
+	for _, fills := range []bool{false, true} {
+		th := *LightTheme()
+		th.SelectionFillsLines = fills
+		th.Selection = style.Hex("#00ff00")
+		var area *TextAreaElement
+		tt := NewTester(func() {
+			Current().SetTheme(&th)
+			area = TextArea(NewSignal("one two three four five six\nab\ncd"))
+			area.Label("area").AutoFocus().FocusRing(false).Style(style.MinWidth(0), style.Width(100), style.Height(120), style.Padding(0), style.BorderWidth(0), style.Radius(0))
+		}, 120, 120)
+		tt.Frame()
+		tt.e.handle(func() { area.SetTextSelection(0, 32) })
+		tt.Frame()
+
+		// How far right the selection goes on each of its lines.
+		img := tt.Image()
+		var ends []int
+		lines := tt.e.ext[tt.find("area")].widget.(*textEdit)
+		for k := range lines.paras {
+			pl := lines.layoutOf(k)
+			for i := range pl.Lines {
+				y, far := int(lines.paraTop(k)+pl.Lines[i].Y+1), 0
+				for x := range 120 {
+					if c := img.RGBAAt(x, y); c.G > 200 && c.R < 100 {
+						far = x + 1
+					}
+				}
+				ends = append(ends, far)
+			}
+		}
+		if len(ends) < 4 {
+			t.Fatalf("the text takes %d lines, want it to wrap", len(ends))
+		}
+		last := len(ends) - 1
+		for i, end := range ends[:last] {
+			if full := end == 100; full != fills {
+				t.Errorf("fills %v: line %d is selected to %d of 100", fills, i, end)
+			}
+		}
+		if ends[last] == 0 || ends[last] > 40 {
+			t.Errorf("fills %v: the last line is selected to %d, want to its text's end", fills, ends[last])
+		}
+	}
+}

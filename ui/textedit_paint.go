@@ -261,6 +261,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	ed.place(w, h, caretW)
 	caret := e.caretShown(ed.id) && !ed.readOnly
 	selected := e.showsSelection(ed.id)
+	fills := ed.multi && !ed.noWrap && e.themeOf(ed.id).SelectionFillsLines
 	cx, cy, ch := ed.caretXY(ed.caret)
 	color, sel := ts.color, ts.selectionColor()
 	placeholder := style.Palette.TextMuted
@@ -346,7 +347,11 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 						continue
 					}
 					la, lb := max(r.Start-pa, 0), min(r.End-pa, pb-pa)
-					for _, s := range pl.SelectionOn(la, lb, r.End > pb) {
+					on := r.End > pb
+					for _, s := range pl.SelectionOn(la, lb, on) {
+						if fills {
+							s = fillLine(pl, s, lb, on, w)
+						}
 						p.Fill(Rect{ox + s.X, y + s.Y, s.W, s.H}, sel, 0)
 					}
 				}
@@ -395,6 +400,26 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 			}
 		}
 	}
+}
+
+// fillLine returns s, a rectangle of the selection of pl's runes to end, and
+// of what follows them when on, as wide as the line goes, w, if the
+// selection goes on past the line: only at the side the line ends on, which
+// leaves lines right to left as they are.
+func fillLine(pl *text.Layout, s text.Rect, end int, on bool, w float32) text.Rect {
+	for i := range pl.Lines {
+		ln := &pl.Lines[i]
+		if s.Y < ln.Y || s.Y >= ln.Y+ln.Height {
+			continue
+		}
+		past := i+1 < len(pl.Lines) && end > ln.End || i+1 == len(pl.Lines) && on
+		// The one the line ends with, with the newline shown after it.
+		if past && !ln.RTL && s.X+s.W >= ln.X+ln.Width-0.5 {
+			s.W = max(w-s.X, s.W)
+		}
+		break
+	}
+	return s
 }
 
 // ownBarAlpha returns how opaque the bars of a text area are: they show at
