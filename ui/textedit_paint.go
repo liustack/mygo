@@ -128,6 +128,12 @@ func (ed *textEdit) dragStep() {
 		dx = past(x, ed.viewW)
 	}
 	dy = past(y, ed.viewH)
+	if macKeys { // from the area's own edges, its padding being in it
+		n := e.n(ed.id)
+		if dy = selectScrollSpeed(ed.dragAt.Y, n.h); ed.noWrap {
+			dx = selectScrollSpeed(ed.dragAt.X, n.w)
+		}
+	}
 	if (dx == 0 && dy == 0) || !ed.scrollBy(dx, dy) {
 		return
 	}

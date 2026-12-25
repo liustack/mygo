@@ -110,7 +110,7 @@ func TestSelectableListDragScrolls(t *testing.T) {
 	if later, _, _ := v.bar(); later <= first {
 		t.Fatalf("held past the bottom, it stopped at %v", later)
 	}
-	for range 40 {
+	for range 120 {
 		tt.Advance(16 * time.Millisecond)
 	}
 	if off, content, view := v.bar(); off+view < content-0.5 {

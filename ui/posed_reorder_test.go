@@ -177,7 +177,11 @@ func TestEdgeScrollUnderPoses(t *testing.T) {
 				if y := dragged(Point{50, 100}); y != 0 {
 					t.Errorf("held in the middle, it scrolled to %v", y)
 				}
-				if y := dragged(Point{50, 196}); y <= 0 {
+				by := Point{50, 196}
+				if what == "a text" {
+					by.Y = 208 // on macOS, a text scrolls only past the edge
+				}
+				if y := dragged(by); y <= 0 {
 					t.Error("held near its bottom, it did not scroll")
 				}
 			})

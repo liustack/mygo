@@ -902,6 +902,9 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 		ed.insert(ed.composing, false, 0, 0)
 		ed.relayout()
 	}
+	if macKeys && ev.Kind == PointerMove {
+		x, y = ed.inView(x, y)
+	}
 	i := ed.indexAt(x, y)
 	ed.goal = false
 	ed.vis = visualSel{}
@@ -923,9 +926,40 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 	}
 	ed.anchor, ed.caret = dragUnits(ed.from, ed.to, i, func(i int) (int, int) { return ed.unitAt(i, ed.unit) })
 	ed.moved()
+	if macKeys && ed.multi {
+		// A line that shows in part stays so, as in AppKit's text views:
+		// brought in whole, at each step of a drag past the edge, it would
+		// have the text go by a line a frame.
+		ed.reveal = false
+	}
 	// Past an edge, the text scrolls along, frame after frame.
 	ed.dragAt = Point{ev.X, ev.Y}
 	ed.dragStep()
+}
+
+// inView returns the point of the text (x, y), where a drag of a text area
+// is, or the last one in view toward it where more of the text follows: the
+// selection goes to the edge as AppKit's does, and not to text that has not
+// come in yet. Past the text's own end it stays, to select up to that.
+func (ed *textEdit) inView(x, y float32) (float32, float32) {
+	if !ed.multi {
+		return x, y
+	}
+	if top := ed.shownY(); top > 0 {
+		y = max(y, top)
+	}
+	if foot := ed.shownY() + ed.viewH; foot < ed.height()-0.5 {
+		y = min(y, foot-1)
+	}
+	if lo, hi := ed.extentX(ed.viewW); ed.noWrap {
+		if ed.scrollX > lo {
+			x = max(x, ed.scrollX)
+		}
+		if edge := ed.scrollX + ed.viewW; edge < hi-0.5 {
+			x = min(x, edge-1)
+		}
+	}
+	return x, y
 }
 
 // shiftPress returns the ends of a selection from anchor to caret after a

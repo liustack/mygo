@@ -47,6 +47,24 @@ func dragScrollSpeed(at, size float32) float32 {
 	return 0
 }
 
+// selectScrollSpeed is dragScrollSpeed for a drag that selects text. AppKit
+// scrolls its text views only with the pointer past their edges, without a
+// limit to how far: every tenth of a second, by 6 points more than it is
+// away. Here each frame goes its share of that.
+func selectScrollSpeed(at, size float32) float32 {
+	if !macKeys {
+		return dragScrollSpeed(at, size)
+	}
+	const more, share = 6, 0.16
+	switch {
+	case at < 0:
+		return (at - more) * share
+	case at > size:
+		return (at - size + more) * share
+	}
+	return 0
+}
+
 // DragSelect lets a drag over the rows choose them, in a list choosing
 // several (SelectMany), as Finder's lists: those from the row pressed to
 // the one under the pointer, as a Shift-click on it would, and with Cmd

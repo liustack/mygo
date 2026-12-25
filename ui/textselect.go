@@ -539,7 +539,8 @@ func (sc *selScope) dragTo(p Point) {
 
 // edgeScroll scrolls the scroll container around a text selecting while
 // the pointer drags near its edges, or past them, a step every frame, the
-// selection following the text coming in.
+// selection following the text coming in: on macOS only past them, as
+// AppKit's text views (selectScrollSpeed).
 type edgeScroll struct {
 	// at is where the pointer drags, in the window; timer the step to
 	// come, nil for none.
@@ -563,10 +564,10 @@ func (s *edgeScroll) drag(e *engine, from nodeID, at Point, on func() bool, foll
 		b, p := e.absRect(id), e.unpose(id, at)
 		var dx, dy float32
 		if sx {
-			dx = dragScrollSpeed(p.X-b.X, b.W)
+			dx = selectScrollSpeed(p.X-b.X, b.W)
 		}
 		if sy {
-			dy = dragScrollSpeed(p.Y-b.Y, b.H)
+			dy = selectScrollSpeed(p.Y-b.Y, b.H)
 		}
 		if dx == 0 && dy == 0 || !e.edgeStep(id, dx, dy) {
 			return

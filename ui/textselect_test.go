@@ -467,7 +467,7 @@ func TestSelectableContainerOwnMenuAndKeys(t *testing.T) {
 	}
 }
 
-// Dragging a selection near the bottom of the scroll container it is in
+// Dragging a selection past the bottom of the scroll container it is in
 // scrolls it, a step every frame while the pointer stays, the selection
 // following the text coming in; letting go stops it.
 func TestSelectionDragScrolls(t *testing.T) {
@@ -487,19 +487,19 @@ func TestSelectionDragScrolls(t *testing.T) {
 	scroller := tt.find("scroller")
 	from := textAt(t, tt, lines[0], 2)
 	tt.PressButton(from, 0, 1)
-	tt.MoveTo(Point{X: 100, Y: 195})
+	tt.MoveTo(Point{X: 100, Y: 205})
 	first := tt.e.x(scroller).scrollY
 	if first <= 0 {
-		t.Fatalf("near the bottom, the container did not scroll: %v", first)
+		t.Fatalf("past the bottom, the container did not scroll: %v", first)
 	}
 	for range 10 {
 		tt.Advance(16 * time.Millisecond)
 	}
 	later := tt.e.x(scroller).scrollY
 	if later <= first {
-		t.Fatalf("held near the bottom, it stopped at %v", later)
+		t.Fatalf("held past the bottom, it stopped at %v", later)
 	}
-	tt.ReleaseButton(Point{X: 100, Y: 195}, 0)
+	tt.ReleaseButton(Point{X: 100, Y: 205}, 0)
 	text := copied(tt)
 	if !strings.HasPrefix(text, "ne 0 of the text.\nLine 1") || strings.Count(text, "\n") < 8 {
 		t.Errorf("the selection did not follow the scroll: %q", text)
@@ -525,12 +525,12 @@ func TestSelectableTextDragScrolls(t *testing.T) {
 	}, 300, 200)
 	scroller := tt.find("scroller")
 	tt.PressButton(textAt(t, tt, long, 0), 0, 1)
-	tt.MoveTo(Point{X: 100, Y: 198})
+	tt.MoveTo(Point{X: 100, Y: 205})
 	for range 10 {
 		tt.Advance(16 * time.Millisecond)
 	}
 	if tt.e.x(scroller).scrollY <= 0 {
-		t.Fatal("near the bottom, the container did not scroll")
+		t.Fatal("past the bottom, the container did not scroll")
 	}
 	tn := tt.e.ext[tt.find(long)].widgetOf().(*textNode)
 	before := tn.caret
@@ -538,7 +538,7 @@ func TestSelectableTextDragScrolls(t *testing.T) {
 	if tn.caret <= before {
 		t.Errorf("the selection stays at %d as the text scrolls", tn.caret)
 	}
-	tt.ReleaseButton(Point{X: 100, Y: 198}, 0)
+	tt.ReleaseButton(Point{X: 100, Y: 205}, 0)
 	stopped := tt.e.x(scroller).scrollY
 	tt.Advance(100 * time.Millisecond)
 	if tt.e.x(scroller).scrollY != stopped {
