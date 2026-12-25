@@ -83,6 +83,12 @@ func (s *diffSide) lineStyle(line int) lineLook {
 			st.bg, st.gutter, st.number = dc.addedLine, dc.addedGutter, dc.added
 			st.bar, st.sign = dc.added, "+"
 		}
+		if d.Indicators != DiffBars && !d.unaligned() || ed.theme.WordTint > 0 {
+			st.changed = dc.addedWord
+			if s.old {
+				st.changed = dc.deletedWord
+			}
+		}
 		// With connectors, a change of lines on both sides is blue on both,
 		// as the band between them.
 		if d.unaligned() {

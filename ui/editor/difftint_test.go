@@ -26,3 +26,22 @@ func TestDiffTints(t *testing.T) {
 		t.Error("a smaller tint should be nearer the background")
 	}
 }
+
+// Without bars, the words changed keep their side's color rather than the
+// gray of an occurrence.
+func TestDiffWordsWithoutBars(t *testing.T) {
+	d := &DiffState{Old: NewBuffer("a = 1\n"), New: NewBuffer("a = 2\n"), Layout: DiffSplit, Indicators: DiffClassic}
+	tt := newTester(func() { DiffView(d).Style(fillStyle) }, 600, 300)
+	tt.Frame()
+	tt.Frame()
+	for i, s := range []*diffSide{{d: d, old: true}, {d: d}} {
+		ed := &d.eds[i]
+		want := ed.theme.diff(false).addedWord
+		if s.old {
+			want = ed.theme.diff(false).deletedWord
+		}
+		if got := s.lineStyle(0).word(ed.theme, ed); got != want {
+			t.Errorf("side %d: words are %v, want %v", i, got, want)
+		}
+	}
+}

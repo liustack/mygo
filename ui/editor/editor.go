@@ -171,8 +171,9 @@ type decor interface {
 type lineLook struct {
 	bg, gutter, number style.Color
 	bar                style.Color
-	stripes            bool   // the bar is striped, as deletions' are
-	sign               string // "+" or "-" in classic indicators
+	changed            style.Color // under the words changed, bar's when unset
+	stripes            bool        // the bar is striped, as deletions' are
+	sign               string      // "+" or "-" in classic indicators
 	// edgeTop and edgeBottom are lines across the line, where the other
 	// side has lines the side lacks, as of an IDE's diff (unaligned).
 	edgeTop, edgeBottom style.Color

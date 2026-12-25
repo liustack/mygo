@@ -757,6 +757,9 @@ func (ed *editor) caretWidth(l *lineLayout, row *rowLayout, at int, x float32) f
 }
 
 func (s lineLook) word(ct *Theme, ed *editor) style.Color {
+	if s.changed.A != 0 {
+		return s.changed
+	}
 	if s.bar.A == 0 {
 		return ct.Occurrence
 	}
