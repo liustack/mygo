@@ -186,6 +186,20 @@ func (l *Layout) PositionAt(x, y float32) CaretPosition {
 	return best.position()
 }
 
+// RuneAt returns the rune whose character shows at x, y, where a double
+// click takes the word: IndexAt is the place between two characters closest
+// to there, which over the second half of one is after it.
+func (l *Layout) RuneAt(x, y float32) int {
+	p := l.PositionAt(x, y)
+	before := l.PreviousBoundary(p.Index)
+	from, fromY, _ := l.CaretAt(CaretPosition{Index: before})
+	to, toY, _ := l.CaretAt(CaretPosition{Index: p.Index, Affinity: Upstream})
+	if before < p.Index && fromY == toY && x >= min(from, to) && x < max(from, to) {
+		return before
+	}
+	return p.Index
+}
+
 func abs(x float32) float32 {
 	if x < 0 {
 		return -x

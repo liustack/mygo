@@ -382,6 +382,32 @@ func (sc *selScope) textAt(p Point) textPoint {
 	return sc.hit(best, p)
 }
 
+// runeAt is textAt for a double click: the place before the character at p,
+// rather than the one closest to p, which over the second half of a
+// character is after it.
+func (sc *selScope) runeAt(p Point) textPoint {
+	at := sc.textAt(p)
+	if at.id == 0 {
+		return at
+	}
+	lay, ox, oy := sc.layout(at.id)
+	q := sc.e.unpose(at.id, p)
+	if y := q.Y - oy; y >= 0 && y < lay.Height {
+		at.at = sc.e.ownRune(at.id, lay.RuneAt(q.X-ox, y))
+	}
+	return at
+}
+
+// between returns how many runes are from a to b, which is after it.
+func (sc *selScope) between(a, b textPoint) int {
+	n := b.at - a.at
+	list := sc.list()
+	for i := sc.index(a.id); i < sc.index(b.id); i++ {
+		n += sc.runes(list[i])
+	}
+	return n
+}
+
 // layout returns the layout of text id, and where it is in the window.
 func (sc *selScope) layout(id nodeID) (*text.Layout, float32, float32) {
 	e := sc.e
@@ -453,9 +479,17 @@ func (sc *selScope) pointer(ev PointerEvent) {
 		sc.e.setFocus(at.id, false)
 		if ev.Mods&Shift == 0 || sc.index(sc.anchor.id) < 0 {
 			sc.anchor = at
+		} else if a, b, some := sc.bounds(); some && platform.MacKeys {
+			// On from the end farther away (shiftPress).
+			if sc.anchor = a; sc.between(a, at) <= sc.between(at, b) {
+				sc.anchor = b
+			}
 		}
 		sc.caret, sc.unit, sc.dragging, sc.goal = at, max(1, min(ev.Clicks, 3)), true, false
 		if sc.unit > 1 {
+			if sc.unit == 2 {
+				at = sc.runeAt(p)
+			}
 			a, b := sc.unitAt(at, sc.unit)
 			sc.anchor, sc.caret = textPoint{at.id, a}, textPoint{at.id, b}
 		}
@@ -483,14 +517,19 @@ func (sc *selScope) dragTo(p Point) {
 		return
 	}
 	if sc.unit > 1 {
-		a, b := sc.unitAt(at, sc.unit)
-		if sc.compare(at, sc.start[0]) < 0 {
+		// As dragUnits, from text to text.
+		switch {
+		case sc.compare(at, sc.start[0]) < 0:
+			a, _ := sc.unitAt(at, sc.unit)
 			sc.anchor, sc.caret = sc.start[1], textPoint{at.id, a}
-		} else {
-			sc.anchor, sc.caret = sc.start[0], textPoint{at.id, b}
-			if sc.compare(sc.caret, sc.start[1]) < 0 {
-				sc.caret = sc.start[1]
+		case sc.compare(at, sc.start[1]) > 0:
+			if at.at > 0 {
+				_, b := sc.unitAt(textPoint{at.id, at.at - 1}, sc.unit)
+				at.at = max(at.at, b)
 			}
+			sc.anchor, sc.caret = sc.start[0], at
+		default:
+			sc.anchor, sc.caret = sc.start[0], sc.start[1]
 		}
 	} else {
 		sc.caret = at
@@ -670,6 +709,9 @@ func (sc *selScope) key(k KeyEvent) bool {
 			}
 		}
 		sc.goal = false
+	case mac && mods == Alt && (k.Key == KeyLeft || k.Key == KeyRight):
+		c = sc.word(c, k.Key == KeyRight)
+		sc.goal = false
 	case mods == 0 && (k.Key == KeyLeft || k.Key == KeyRight):
 		c = sc.step(c, k.Key == KeyRight)
 		sc.goal = false
@@ -678,9 +720,29 @@ func (sc *selScope) key(k KeyEvent) bool {
 	default:
 		return false
 	}
+	if was := sc.compare(sc.caret, sc.anchor); mac && was != 0 && was*sc.compare(c, sc.anchor) < 0 {
+		// Over the other end, it keeps what was selected (textEdit.extend).
+		sc.anchor = sc.caret
+	}
 	sc.caret = c
 	sc.sync()
 	return true
+}
+
+// word returns the place a word on from c, into the next text or the one
+// before past its ends.
+func (sc *selScope) word(c textPoint, forward bool) textPoint {
+	var b text.Boundaries
+	s := []rune(sc.e.texts[c.id])
+	b.Reset(s)
+	at := b.PrevWord(c.at)
+	if forward {
+		at = b.NextWord(c.at)
+	}
+	if at == c.at {
+		return sc.step(c, forward)
+	}
+	return textPoint{c.id, at}
 }
 
 // step returns the place a grapheme on from c, into the next text or the

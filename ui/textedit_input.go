@@ -3,6 +3,7 @@ package ui
 import (
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -18,6 +19,9 @@ const (
 	editOther editKind = iota
 	editTyping
 	editDeleting
+	// editKilling is a deletion of more than a character on macOS, by word
+	// or to an end of the line: a step of its own.
+	editKilling
 	// editComposing is what an input method commits, one step with the
 	// text it replaced while its composition lasts (textEdit.tx).
 	editComposing
@@ -27,7 +31,8 @@ const (
 type textHistory struct {
 	undo, redo []textSnapshot
 	// last is the kind of the last edit, at the caret after it, and when
-	// it was made: typing on from there within a second joins it.
+	// it was made: typing on from there within a second joins it, on macOS
+	// after any time.
 	last editKind
 	at   int
 	when time.Time
@@ -89,7 +94,10 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 // it goes on the last: typing on where the last typing left the caret.
 func (ed *textEdit) historyStep(k editKind) {
 	h := &ed.hist
-	if k == editComposing && ed.tx {
+	if platform.MacKeys && ed.appKitJoins(k) {
+		// The composition is in the step it goes on.
+		ed.txStep = ed.txStep || k == editComposing && ed.tx
+	} else if k == editComposing && ed.tx {
 		// In the composition's step, which its first change makes.
 		if !ed.txStep {
 			ed.pushHistory()
@@ -101,6 +109,16 @@ func (ed *textEdit) historyStep(k editKind) {
 		ed.pushHistory()
 	}
 	h.dropRedo()
+}
+
+// appKitJoins reports whether an edit of kind k goes on the last one's step
+// of the history as in NSTextView, which takes back at once what was typed
+// in one place, new lines, compositions and Backspace included, however long
+// it took. A selection it replaces begins a step.
+func (ed *textEdit) appKitJoins(k editKind) bool {
+	h := &ed.hist
+	typed := func(k editKind) bool { return k == editTyping || k == editDeleting || k == editComposing }
+	return typed(k) && typed(h.last) && ed.caret == h.at && ed.caret == ed.anchor
 }
 
 // edited puts the caret at caret after an edit of kind k, and gives the
@@ -239,7 +257,7 @@ func (ed *textEdit) insert(s string, replace bool, from, to int) {
 		// What was composed, committed: one step of the history with
 		// the selection the composition replaced, as through the client.
 		k = editComposing
-	case !replace && a == b && utf8.RuneCountInString(s) == 1:
+	case !replace && (platform.MacKeys || a == b && utf8.RuneCountInString(s) == 1):
 		k = editTyping
 	}
 	if s == "" && a == b {
@@ -288,6 +306,7 @@ func (ed *textEdit) blur() {
 	// took the focus. What is typed next is a step of its own.
 	ed.commitComposition()
 	ed.tx, ed.txStep = false, false
+	ed.hist.last, ed.killing = editOther, false
 }
 
 // focusIn shows the caret as the input takes the focus.
@@ -421,7 +440,44 @@ func (ed *textEdit) appKey(k KeyEvent) bool {
 // emacsKeys are the Control keys of macOS text fields that act as other
 // keys, after Emacs.
 var emacsKeys = [...]struct{ from, to Key }{
-	{KeyB, KeyLeft}, {KeyF, KeyRight}, {KeyP, KeyUp}, {KeyN, KeyDown}, {KeyH, KeyBackspace}, {KeyD, KeyDelete},
+	{KeyB, KeyLeft}, {KeyF, KeyRight}, {KeyP, KeyUp}, {KeyN, KeyDown}, {KeyH, KeyBackspace}, {KeyD, KeyDelete}, {KeyV, KeyPageDown},
+}
+
+// killed is what Control-K cut last, for Control-Y of any text input of the
+// app: AppKit's kill buffer, apart from the clipboard.
+var killed atomic.Pointer[string]
+
+// kill deletes the runes from a to b into the kill buffer, at the end of
+// what the key before put there, before it with back.
+func (ed *textEdit) kill(a, b int, back, again bool) {
+	if a == b {
+		return
+	}
+	s := ed.slice(a, b)
+	ed.edit(a, b, "", editKilling)
+	if ed.password || ed.readOnly {
+		return
+	}
+	if was := killed.Load(); again && was != nil {
+		if back {
+			s += *was
+		} else {
+			s = *was + s
+		}
+	}
+	killed.Store(&s)
+	ed.killing = true
+}
+
+// extend moves the end of the selection that keys move to to. On macOS, one
+// that goes over the other end keeps what was selected: from there on the
+// two trade places, as Shift+Cmd+Left after Shift+Cmd+Right selects the
+// whole line.
+func (ed *textEdit) extend(to int) {
+	if platform.MacKeys && (ed.anchor < ed.caret && to < ed.anchor || ed.anchor > ed.caret && to > ed.anchor) {
+		ed.anchor = ed.caret
+	}
+	ed.caret = to
 }
 
 // editKey edits, moves the caret or selects as the key says.
@@ -429,15 +485,30 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	mac := platform.MacKeys
 	shift := k.Mods&Shift != 0
 	mods := k.Mods &^ Shift
+	again := ed.killing
+	ed.killing = false
+	if mac && mods == Ctrl|Alt && (k.Key == KeyF || k.Key == KeyB || k.Key == KeyBackspace) {
+		// Emacs's by words.
+		switch k.Key {
+		case KeyF:
+			k.Key = KeyRight
+		case KeyB:
+			k.Key = KeyLeft
+		}
+		mods = Alt
+	}
 	if mac && mods == Ctrl {
 		// macOS's text fields take Emacs's keys (NSStandardKeyBindingResponding).
 		for _, m := range emacsKeys {
 			if k.Key == m.from {
 				k.Key, k.Mods, mods = m.to, k.Mods&Shift, 0
+				if m.to == KeyPageDown {
+					mods = Alt // with the caret, as Option+Page Down
+				}
 				break
 			}
 		}
-		if mods == Ctrl && ed.emacsKey(k.Key, shift) {
+		if mods == Ctrl && ed.emacsKey(k.Key, shift, again) {
 			return true
 		}
 	}
@@ -450,7 +521,7 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	vertical := false
 	move := func(to int) {
 		ed.vis = visualSel{}
-		ed.caret = max(0, min(to, n))
+		ed.extend(max(0, min(to, n)))
 		if !shift {
 			ed.anchor = ed.caret
 		}
@@ -472,7 +543,7 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		} else {
 			ed.movePosition(ed.visualNext(dir), shift)
 		}
-	case (k.Key == KeyLeft || k.Key == KeyRight) && (mods == word || mac && mods == Super):
+	case (k.Key == KeyLeft || k.Key == KeyRight) && (mods == word || mac && (mods == Super || mods == Ctrl)):
 		// Words and line ends go the way the arrow points, as AppKit's
 		// moveWordLeft: and moveToLeftEndOfLine: do: back in the text of
 		// a left-to-right paragraph, forward in a right-to-left one.
@@ -553,6 +624,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		}
 	case k.Key == KeyBackspace && (mods == 0 || mods == word || mac && mods == Super):
 		if a == b {
+			kind := editDeleting
+			if mac && mods != 0 {
+				kind = editKilling
+			}
 			switch mods {
 			case 0:
 				// A mark after a letter goes alone, as an accent typed
@@ -569,8 +644,12 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 				if a == b {
 					a = max(a-1, 0)
 				}
+				if mac {
+					ed.kill(a, b, true, again)
+					return true
+				}
 			}
-			ed.edit(a, b, "", editDeleting)
+			ed.edit(a, b, "", kind)
 		} else {
 			ed.editSelection("", editDeleting)
 		}
@@ -580,12 +659,16 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 		ed.Command("cut", true)
 	case k.Key == KeyDelete && (mods == 0 || mods == word):
 		if a == b {
+			kind := editDeleting
+			if mac {
+				kind = editKilling
+			}
 			if mods == 0 {
 				b = ed.nextGrapheme(b)
 			} else {
 				b = ed.nextWord(b)
 			}
-			ed.edit(a, b, "", editDeleting)
+			ed.edit(a, b, "", kind)
 		} else {
 			ed.editSelection("", editDeleting)
 		}
@@ -610,21 +693,28 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 			return false
 		}
 		ed.submit()
-	case k.Key == KeyEnter && mods == 0 && ed.multi:
-		ed.editSelection("\n", editOther)
+	case k.Key == KeyEnter && (mods == 0 || mac && (mods == Alt || mods == Ctrl)) && ed.multi:
+		kind := editOther
+		if mac {
+			kind = editTyping
+		}
+		ed.editSelection("\n", kind)
 	default:
 		return false
 	}
 	return true
 }
 
-// emacsKey does Control-A, -E and -K of macOS's text fields, which move
-// to the start and the end of the paragraph and delete to its end, and
-// reports whether key was one of them.
-func (ed *textEdit) emacsKey(key Key, shift bool) bool {
+// emacsKey does the Control keys of macOS's text fields that no other key
+// does, and reports whether key was one of them: A and E move to the start
+// and the end of the paragraph, K cuts to its end, or the selection, into a
+// buffer of its own, on from what the key before cut with again, and Y puts
+// that in; T swaps the characters around the caret, and O opens a line after
+// it.
+func (ed *textEdit) emacsKey(key Key, shift, again bool) bool {
 	start, end := ed.edges(ed.paraOf(ed.caret))
 	move := func(to int) {
-		ed.caret = to
+		ed.extend(to)
 		if !shift {
 			ed.anchor = to
 		}
@@ -638,10 +728,38 @@ func (ed *textEdit) emacsKey(key Key, shift bool) bool {
 	case KeyE:
 		move(end)
 	case KeyK:
+		if a, b := ed.sel(); a != b {
+			ed.kill(a, b, false, again)
+			break
+		}
 		if end == ed.caret && end < ed.n() {
 			end++ // at the end, joins the next paragraph
 		}
-		ed.edit(ed.caret, end, "", editDeleting)
+		ed.kill(ed.caret, end, false, again)
+	case KeyY:
+		if s := killed.Load(); s != nil {
+			ed.editSelection(ed.clean(*s), editOther)
+		}
+	case KeyT:
+		at := ed.caret
+		if at == end {
+			at = max(ed.prevGrapheme(at), start)
+		}
+		if at == start || ed.caret != ed.anchor || ed.password {
+			break
+		}
+		from, to := max(ed.prevGrapheme(at), start), ed.nextGrapheme(at)
+		ed.edit(from, to, ed.slice(at, to)+ed.slice(from, at), editOther)
+	case KeyO:
+		if !ed.multi {
+			return false
+		}
+		a, _ := ed.sel()
+		ed.editSelection("\n", editOther)
+		if !ed.readOnly {
+			ed.caret, ed.anchor = a, a
+			ed.moved()
+		}
 	default:
 		return false
 	}
@@ -757,10 +875,12 @@ func (ed *textEdit) vertical(key Key) int {
 	default:
 		to = y + h + page
 	}
-	if to < 0 {
-		return 0
-	}
-	if to >= ed.height() {
+	if to < 0 || to >= ed.height() {
+		// On macOS the caret keeps no x there: it goes back from the end.
+		ed.goal = ed.goal && !platform.MacKeys
+		if to < 0 {
+			return 0
+		}
 		return ed.n()
 	}
 	return ed.indexAt(ed.goalX, to)
@@ -786,27 +906,57 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 	ed.goal = false
 	ed.vis = visualSel{}
 	if ev.Kind == PointerPress {
+		ed.killing = false
 		ed.unit = max(1, min(ev.Clicks, 3))
 		if ev.Mods&Shift != 0 && ed.unit == 1 {
-			ed.caret = i
+			ed.anchor, ed.caret = shiftPress(ed.anchor, ed.caret, i)
 			ed.from, ed.to = ed.anchor, ed.anchor
 		} else {
+			if ed.unit == 2 {
+				i = ed.runeAt(x, y)
+			}
 			ed.from, ed.to = ed.unitAt(i, ed.unit)
 			ed.anchor, ed.caret = ed.from, ed.to
 		}
 		ed.moved()
 		return
 	}
-	a, b := ed.unitAt(i, ed.unit)
-	if a < ed.from {
-		ed.anchor, ed.caret = ed.to, a
-	} else {
-		ed.anchor, ed.caret = ed.from, max(b, ed.to)
-	}
+	ed.anchor, ed.caret = dragUnits(ed.from, ed.to, i, func(i int) (int, int) { return ed.unitAt(i, ed.unit) })
 	ed.moved()
 	// Past an edge, the text scrolls along, frame after frame.
 	ed.dragAt = Point{ev.X, ev.Y}
 	ed.dragStep()
+}
+
+// shiftPress returns the ends of a selection from anchor to caret after a
+// press at i with Shift: from the anchor to there, and on macOS from the end
+// farther from it, whichever the selection began at.
+func shiftPress(anchor, caret, i int) (int, int) {
+	if platform.MacKeys {
+		a, b := min(anchor, caret), max(anchor, caret)
+		if anchor = a; i-a <= b-i {
+			anchor = b
+		}
+	}
+	return anchor, i
+}
+
+// dragUnits returns the ends of the selection of a press that selected from
+// to to, as the pointer drags to the place i between two characters: by the
+// words or paragraphs unitAt tells, it takes those with a character the
+// pointer went over the middle of.
+func dragUnits(from, to, i int, unitAt func(i int) (int, int)) (anchor, caret int) {
+	switch {
+	case i < from:
+		a, _ := unitAt(i)
+		return to, a
+	case i > to:
+		if _, b := unitAt(i - 1); b >= i {
+			return from, b
+		}
+		return from, i
+	}
+	return from, to
 }
 
 func (ed *textEdit) canPastePrimary(Point) bool {

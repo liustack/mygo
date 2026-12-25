@@ -204,8 +204,12 @@ func TestComposingCommittedOnBlur(t *testing.T) {
 		}
 		tt.Focus("Message")
 		tt.Command("undo")
-		if v.Peek() != "hello " {
-			t.Fatalf("area %v: one undo after the commit left %q, want %q", area, v.Peek(), "hello ")
+		want := "hello "
+		if platform.MacKeys {
+			want = "" // a step with what was typed before it (appKitJoins)
+		}
+		if v.Peek() != want {
+			t.Fatalf("area %v: one undo after the commit left %q, want %q", area, v.Peek(), want)
 		}
 		// What is typed after it is a step of its own.
 		tt.Command("redo")

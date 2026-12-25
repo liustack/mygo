@@ -643,9 +643,13 @@ func (tn *textNode) startSelection(ev PointerEvent) {
 	i := tn.indexAt(ev.X, ev.Y)
 	tn.unit = max(1, min(ev.Clicks, 3))
 	if ev.Mods&Shift != 0 && tn.unit == 1 {
-		tn.caret = i
+		tn.anchor, tn.caret = shiftPress(tn.anchor, tn.caret, i)
 		tn.from, tn.to = tn.anchor, tn.anchor
 	} else {
+		if tn.unit == 2 {
+			lay, l, t := tn.layout()
+			i = e.ownRune(tn.id, lay.RuneAt(ev.X-l, ev.Y-t))
+		}
 		tn.from, tn.to = tn.unitAt(i, tn.unit)
 		tn.anchor, tn.caret = tn.from, tn.to
 	}
@@ -674,12 +678,7 @@ func (tn *textNode) selectingChanged() {
 // the element's box.
 func (tn *textNode) dragTo(x, y float32) {
 	e := tn.e
-	a, b := tn.unitAt(tn.indexAt(x, y), tn.unit)
-	if a < tn.from {
-		tn.anchor, tn.caret = tn.to, a
-	} else {
-		tn.anchor, tn.caret = tn.from, max(b, tn.to)
-	}
+	tn.anchor, tn.caret = dragUnits(tn.from, tn.to, tn.indexAt(x, y), func(i int) (int, int) { return tn.unitAt(i, tn.unit) })
 	e.mark(tn.id, dirtyPaint)
 }
 

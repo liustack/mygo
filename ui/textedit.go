@@ -124,6 +124,8 @@ type textEdit struct {
 	// first, which dragging extends.
 	unit     int
 	from, to int
+	// killing says the key before cut into the kill buffer (kill).
+	killing bool
 
 	hist        textHistory
 	placeholder string
@@ -811,6 +813,17 @@ func (ed *textEdit) indexAt(x, y float32) int {
 		}
 	}
 	return a + max(0, min(local, b-a))
+}
+
+// runeAt returns the rune whose character shows at (x, y) in the text,
+// which a double click there takes the word of.
+func (ed *textEdit) runeAt(x, y float32) int {
+	if ed.code != nil || ed.composing != "" {
+		return ed.indexAt(x, y)
+	}
+	k := ed.paraAt(y)
+	a, b := ed.edges(k)
+	return a + min(ed.layoutOf(k).RuneAt(x, y-ed.paraTop(k)), b-a)
 }
 
 // bounds returns the grapheme and word boundaries of paragraph k.

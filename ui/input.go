@@ -1024,7 +1024,9 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		return
 	}
 	focus := target
-	for focus != 0 && e.n(focus).flags&(flagFocusable|flagTextInput) == 0 {
+	// A text that selects on its own took the focus as it was pressed:
+	// another press on it, as one with Shift, finds its selection.
+	for focus != 0 && focus != e.focused && e.n(focus).flags&(flagFocusable|flagTextInput) == 0 {
 		focus = e.n(focus).parent
 	}
 	// A press in a layer that keeps the focus, as a combobox's options,

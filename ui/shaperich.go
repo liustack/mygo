@@ -27,6 +27,7 @@ import (
 //	IndexAt(x, y) int                   the rune index of the caret nearest (x, y)
 //	PositionAt(x, y) TextCaretPosition  the caret nearest (x, y), with its edge
 //	MoveCaret(p, direction)             the caret a grapheme left (negative) or right of p
+//	RuneAt(x, y) int                    the rune of the character at (x, y)
 //	PreviousBoundary(index) int         the grapheme boundary before rune index
 //	NextBoundary(index) int             the grapheme boundary after rune index
 //	Selection(start, end)               the rectangles of the runes from start to end

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
 
@@ -130,8 +131,12 @@ func TestAdvanceMovesInputTime(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Type("b")
 	tt.Key(Cmd, KeyZ)
-	if text.Peek() != "a" {
-		t.Errorf("undo left %q, want %q", text.Peek(), "a")
+	want := "a"
+	if platform.MacKeys {
+		want = "" // typed in one place, it is one step (appKitJoins)
+	}
+	if text.Peek() != want {
+		t.Errorf("undo left %q, want %q", text.Peek(), want)
 	}
 }
 
