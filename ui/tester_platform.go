@@ -58,6 +58,8 @@ func (h *testHost) embedView(view uintptr, gone func()) platform.WebView {
 	return h.plat.embed(view, gone)
 }
 
+func (h *testHost) takeKeyboard() {}
+
 func (h *testHost) placeWebViews(list []platform.WebViewPlacement) {
 	h.plat.placed = slices.Clone(list)
 }

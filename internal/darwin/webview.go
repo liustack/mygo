@@ -84,7 +84,9 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 }
 
 // EmbedView puts a view of a native module under the surface, which places
-// it as it places web views.
+// it as it places web views. The keys and the presses it leaves unhandled
+// go up the responder chain to its pane, which gives them to the content
+// (registerClipViewClass).
 func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 	host := s.w
 	if host.closed {
@@ -107,8 +109,23 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 		send(v.pane, "addSubview:", uintptr(v.web))
 		send(v.clip, "addSubview:", uintptr(v.pane))
 	})
+	v.b.byEmbedded[v.clip], v.b.byEmbedded[v.pane] = v, v
 	host.webViews = append(host.webViews, v)
 	return v, nil
+}
+
+// TakeKeyboard gives the content the keyboard back from the web view, or
+// the view of a native module, that has it, or from the window, which AppKit
+// leaves it to as such a view takes out one of its own that had it.
+func (s *surface) TakeKeyboard() {
+	if s.w.closed {
+		return
+	}
+	withPool(func() {
+		if send(s.w.win, "firstResponder") == s.w.win || slices.ContainsFunc(s.w.webViews, (*window).hasKeyboard) {
+			send(s.w.win, "makeFirstResponder:", uintptr(s.view))
+		}
+	})
 }
 
 // nsWindowBelow is NSWindowBelow, for addSubview:positioned:relativeTo:.
@@ -456,6 +473,8 @@ func (w *window) closeWebView() {
 			send(w.win, "makeFirstResponder:", uintptr(w.host.surface.view))
 		}
 		if w.foreign {
+			delete(b.byEmbedded, w.clip)
+			delete(b.byEmbedded, w.pane)
 			send(w.web, "removeFromSuperview")
 			send(w.clip, "removeFromSuperview")
 			release(w.web)
@@ -607,9 +626,10 @@ func webViewMethods() []objc.MethodDef {
 
 // unhandledKey gives the content a key that the page of the web view in
 // the clip view clip left unhandled, and reports whether it did. WebKit
-// sends such a key on up the responder chain, to the clip view: the
-// surface, a sibling of the clip view, would never get it. Tab stays out
-// of it, as WebKit moves the keyboard with it.
+// sends such a key on up the responder chain, to the clip view, and so do
+// AppKit's views: the surface, a sibling of the clip view, would never get
+// it. Tab stays out of it, as WebKit moves the keyboard with it, and the
+// window among the views of a native module.
 func unhandledKey(clip, ev id) bool {
 	w := clipWebView(clip)
 	if w == nil {
@@ -638,19 +658,41 @@ func unhandledCommand(clip id, k platform.Key) bool {
 // inside it, which is the web view's next responder, while its window
 // shows native UI.
 func clipWebView(clip id) *window {
-	for _, v := range theBackend.byWebView {
-		if v.clip == clip || v.pane == clip {
-			if v.host == nil || v.host.closed || v.host.surface == nil {
-				return nil
+	v := theBackend.byEmbedded[clip]
+	if v == nil {
+		for _, w := range theBackend.byWebView {
+			if w.clip == clip || w.pane == clip {
+				v = w
+				break
 			}
-			return v
 		}
 	}
-	return nil
+	if v == nil || v.host == nil || v.host.closed || v.host.surface == nil {
+		return nil
+	}
+	return v
+}
+
+// unhandledMouse gives the surface a mouse event the view of a native
+// module in the pane or clip view self left unhandled, as one on its blank
+// room: the content under the pointer takes it as if the view was not
+// there, and a press gives the content the keyboard. AppKit sends the drag
+// and the release of a press where it sent the press, so they come here
+// too. The events of a web view are its page's, which leaves none.
+func unhandledMouse(self id, cmd objc.SEL, ev id) {
+	if w := theBackend.byEmbedded[self]; w != nil && clipWebView(self) != nil {
+		w.host.surface.view.Send(cmd, uintptr(ev))
+		return
+	}
+	sendSuper(self, "MyGoClipView", cmd, uintptr(ev))
 }
 
 func registerClipViewClass() {
-	classDef("MyGoClipView", "NSView", nil, []objc.MethodDef{
+	var mouse []objc.MethodDef
+	for _, name := range []string{"mouseDown:", "mouseDragged:", "mouseUp:", "rightMouseDown:", "rightMouseDragged:", "rightMouseUp:", "otherMouseDown:", "otherMouseDragged:", "otherMouseUp:"} {
+		mouse = append(mouse, method(name, unhandledMouse))
+	}
+	classDef("MyGoClipView", "NSView", nil, append(mouse, []objc.MethodDef{
 		method("isFlipped", func(self id, _ objc.SEL) bool { return true }),
 		method("keyDown:", func(self id, cmd objc.SEL, ev id) {
 			if !unhandledKey(self, ev) {
@@ -674,7 +716,7 @@ func registerClipViewClass() {
 		// Assistive technology finds the page in the element of the
 		// content showing it, not beside the content.
 		method("accessibilityChildren", func(self id, _ objc.SEL) id { return nsArray() }),
-	})
+	}...))
 }
 
 // BridgeFetch reports whether the bridge posts its messages with fetch,

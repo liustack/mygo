@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -431,6 +432,32 @@ func TestWebViewScaled(t *testing.T) {
 	p, ok = webPlaced(tt, page)
 	if !ok || p.Frame != (platform.RectF{X: 60, Y: 50, W: 140, H: 100}) || p.Width != 280 || p.Height != 200 || p.Clip.W != 140 {
 		t.Errorf("scaled by half, placed %+v", p)
+	}
+}
+
+// A press the view of the platform leaves to the content, which gets it as
+// any other, clicks the element showing the view; its keys go to the
+// handlers around it.
+func TestNativeViewGivesBack(t *testing.T) {
+	native := &testNative{}
+	var got []string
+	tt := NewTester(func() {
+		Box().Style(fill).OnKey(func(k KeyEvent) bool {
+			got = append(got, "key")
+			return k.Key == KeyEscape
+		}).Children(func() {
+			NativeView(&fakeView{h: 0x9abc}).Style(fill).OnClick(func() { got = append(got, "click") })
+		})
+	}, 200, 100)
+	tt.h.plat.embed = func(uintptr, func()) platform.WebView { return native }
+	tt.e.webs().dirty = true
+	tt.e.mark(tt.e.root, dirtyPaint)
+	tt.Frame()
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 50, Y: 50, Clicks: 1})
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: 50, Y: 50, Clicks: 1})
+	tt.send(platform.SurfaceEvent{Kind: platform.WebViewKey, Key: platform.KeyEscape, WebView: native})
+	if !slices.Equal(got, []string{"click", "key"}) {
+		t.Errorf("the content got %v, want the click and the key", got)
 	}
 }
 

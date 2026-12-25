@@ -68,10 +68,13 @@ func WebView(v NativeWebView) Element {
 //	})
 //
 // The view takes the pointer where it shows, and the keyboard once
-// clicked or tabbed into, as any view of the platform. A view whose
-// element is not in the window hides and keeps its state; one closed
-// leaves the window. Where views of the platform cannot show, as in
-// browsers, the element shows nothing.
+// clicked or tabbed into, as any view of the platform. On macOS, the keys
+// it leaves unhandled come to native UI as those a page leaves (WebView),
+// and the presses it leaves unhandled as if it was not there, to the
+// element's OnClick and those around it. A view whose element is not in
+// the window hides and keeps its state; one closed leaves the window, and
+// one no native module made leaves it by native.Detach. Where views of the
+// platform cannot show, as in browsers, the element shows nothing.
 //
 // v is nil where the module has no implementation, its constructor having
 // returned errors.ErrUnsupported: the element is then a plain box, which
@@ -104,6 +107,17 @@ func NativeView(v PlatformView) Element {
 	return el
 }
 
+// TakeKeyboard gives native UI the keyboard back from the web view
+// (WebView) or the view of the platform (NativeView) that has it, which
+// keeps showing, on macOS: the keys go to the element with the focus again,
+// as they do once the user clicks one. It does nothing where native UI has
+// the keyboard. Call it on the UI thread.
+func (c *Context) TakeKeyboard() {
+	if h, ok := c.e.host.(webHost); ok {
+		h.takeKeyboard()
+	}
+}
+
 // PlatformView is a view of the platform, which NativeView shows: a value
 // of a native module's interface that embeds native.View.
 type PlatformView interface {
@@ -129,6 +143,9 @@ type webHost interface {
 	embedView(h uintptr, gone func()) platform.WebView
 	// placeWebViews shows the web views where the last frame shows them.
 	placeWebViews(list []platform.WebViewPlacement)
+	// takeKeyboard gives the content the keyboard back from a web view or
+	// a view of the platform.
+	takeKeyboard()
 }
 
 func (h *windowHost) webViewOf(v NativeWebView) platform.WebView { return v.SurfaceWebView(h.conn) }
@@ -145,6 +162,12 @@ func (h *windowHost) placeWebViews(list []platform.WebViewPlacement) {
 		h.conn.PlaceWebViews(list)
 	} else {
 		h.conn.Surface.PlaceWebViews(list)
+	}
+}
+
+func (h *windowHost) takeKeyboard() {
+	if s, ok := h.conn.Surface.(platform.KeyboardSurface); ok {
+		s.TakeKeyboard()
 	}
 }
 

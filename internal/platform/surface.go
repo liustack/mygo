@@ -169,6 +169,15 @@ type ViewSurface interface {
 	EmbedView(view uintptr) (WebView, error)
 }
 
+// KeyboardSurface is a Surface that takes the keyboard back from a web view
+// or a view of the platform's own under it (macOS's).
+type KeyboardSurface interface {
+	// TakeKeyboard gives the content the keyboard, if one of its web views
+	// or views (EmbedView) has it, or nothing in the window, and does
+	// nothing otherwise.
+	TakeKeyboard()
+}
+
 // GlassSurface is a Surface that draws the system's glass under its
 // content, as macOS 26's NSGlassEffectView does, where the content leaves a
 // hole.
@@ -729,7 +738,9 @@ const (
 	// WebViewKey reports Key with Mods, pressed in the page of WebView,
 	// which has the keyboard, and which the page left unhandled: it did
 	// not cancel it, type it into an editable element or compose with it,
-	// and it is neither Tab nor a modifier key on its own. The content
+	// and it is neither Tab nor a modifier key on its own. A view of the
+	// platform's (EmbedView) leaves a key as it passes it up its responder
+	// chain. The content
 	// takes it as if the web view's element had the focus, and the
 	// keyboard stays with the page.
 	WebViewKey

@@ -32,6 +32,7 @@ type Backend struct {
 	// Lookup tables for Objective-C callbacks. Main thread only.
 	byDelegate map[id]*window
 	byWebView  map[id]*window
+	byEmbedded map[id]*window // by the clip view and the pane of a view of the app's (EmbedView)
 	byNSWindow map[id]*window
 	bySurface  map[id]*surface
 	byAccess   map[id]*accessElement
@@ -86,6 +87,7 @@ func New() *Backend {
 	return &Backend{
 		byDelegate: map[id]*window{},
 		byWebView:  map[id]*window{},
+		byEmbedded: map[id]*window{},
 		byNSWindow: map[id]*window{},
 		bySurface:  map[id]*surface{},
 		byAccess:   map[id]*accessElement{},

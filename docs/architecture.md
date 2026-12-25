@@ -6196,10 +6196,17 @@ make it work, and phones a fourth:
   (`platform.ViewSurface`, `EmbedView`: a `window`
   whose `web` is the view, `foreign`), so placing, clipping to the
   hole's corners, stacking, hiding and the pointer's way through the
-  surface are the web view's. A `platformView` holds the view by its
+  surface are the web view's. The view is no `MyGoWebView`, so what it
+  leaves comes by AppKit's responder chain alone: `byEmbedded` finds the
+  `window` of its clip view and pane, whose `keyDown:` and
+  `cancelOperation:` send `WebViewKey`, and whose mouse methods give the
+  event to the surface's view (`unhandledMouse`), which takes the keyboard
+  with a press. `Context.TakeKeyboard` (`platform.KeyboardSurface`) takes
+  it without one. A `platformView` holds the view by its
   handle, never its Go value, so a view the app lets go of is released;
   `native` tells the windows hosting a view as it closes or is released
-  (`viewGone`, the function `Embed` was given), which drop it
+  (`viewGone`, or `native.Detach` for a view the app made without a
+  module, which run the function `Embed` was given), which drop it
   (`pruneViews`). Closing one also takes the `NSView` out of its
   superview, and a view another window took is put back as its window
   places it. Objects of the main thread close and release there.

@@ -876,8 +876,18 @@ popovers and dialogs draw on top of the video. MyGo places the `NSView`
 under the frame of native UI, sizes and clips it: don't move, resize or
 remove it yourself. It receives the mouse, and the keyboard when it has
 the focus, as the first responder, and joins the window's accessibility
-tree, as any `NSView`. A view whose element is not in the window hides and
-keeps its state.
+tree, as any `NSView`. The keys it passes up its responder chain, as
+Escape in a view that has no use for it, come to native UI as if the
+element had the focus, to the `OnKey` handlers around it and the shortcuts,
+and so do the presses it does not take, to the element's `OnClick`. To take
+the keyboard back while the view still shows, call
+`ui.Current().TakeKeyboard()`. A view whose element is not in the window
+hides and keeps its state.
+
+An app that makes an `NSView` itself, without a module, shows it the same
+way: a value with the method `NativeView() uintptr`, and an import of
+`github.com/egoist/mygo/native`. A window keeps the view until it closes, so
+call `native.Detach(v)` before you release it.
 
 A view runs on the main thread, as AppKit wants, with no
 `//mygo:mainthread`. Make it once the app runs, in `App.WhenReady` or
