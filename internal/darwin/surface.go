@@ -697,9 +697,10 @@ func (s *surface) presentsWithTransaction() bool {
 }
 
 // sizing reports whether AppKit takes the window through sizes whose frames
-// are to show with them, drawn as it displays the view: the user resizes it.
+// are to show with them, drawn as it displays the view: the user resizes it,
+// or it leaves full screen.
 func (s *surface) sizing() bool {
-	return send(s.view, "inLiveResize") != 0
+	return s.w.leavingFullScreen || send(s.view, "inLiveResize") != 0
 }
 
 // metalLayer returns the GPU renderer's CAMetalLayer, or nil without one.
@@ -1530,6 +1531,10 @@ func registerSurfaceClass() {
 			// live resize, as zooming animates it, displays the view for
 			// each of its sizes within one pass of the run loop,
 			// committing each: those frames draw at once too.
+			//
+			// So does one leaving full screen, for AppKit's picture of it
+			// at its size to be: it would show the last frame, squeezed
+			// into that size, until the window is there.
 			if !s.sizing() && (s.resized && s.presentsWithTransaction() || !s.resized && s.framePass == caPass) {
 				s.lastFrame = time.Now()
 				s.RequestFrame()

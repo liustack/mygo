@@ -117,6 +117,10 @@ type window struct {
 	// Space empty; enteringFullScreen that it is on its way in, when
 	// AppKit ignores toggleFullScreen: (endEnteringFullScreen).
 	hideAfterFullScreen, enteringFullScreen bool
+	// leavingFullScreen tells that the window is on its way out of full
+	// screen: AppKit takes a picture of it at its size to be, which moves
+	// there in its place (updateLayer).
+	leavingFullScreen bool
 	// onTop is what AlwaysOnTop asked for, which the window's level
 	// follows, or its parent's when higher (applyLevel). attached tells
 	// that a child window is an AppKit child window of its parent, which
@@ -3248,8 +3252,14 @@ func registerWindowClasses() {
 					}
 				}
 			}),
+			method("windowWillExitFullScreen:", func(self id, _ objc.SEL, n id) {
+				if w := b().windowFor(self); w != nil {
+					w.leavingFullScreen = true
+				}
+			}),
 			method("windowDidExitFullScreen:", func(self id, _ objc.SEL, n id) {
 				if w := b().windowFor(self); w != nil {
+					w.leavingFullScreen = false
 					w.leftFullScreen()
 					w.layoutTrafficLights()
 					w.h.LeftFullScreen()
@@ -3261,6 +3271,7 @@ func registerWindowClasses() {
 			}),
 			method("windowDidFailToExitFullScreen:", func(self id, _ objc.SEL, win id) {
 				if w := b().windowFor(self); w != nil {
+					w.leavingFullScreen = false
 					w.hideLeftFullScreen() // still in it, but hidden all the same
 				}
 			}),
