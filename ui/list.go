@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/reactive"
@@ -971,17 +972,18 @@ func (l *ListElement[T, K]) HoldPlace() {
 	}
 }
 
-// HoldStill is HoldPlace for a change that may also take rows' height
-// away, as a fold closing near the end of a chat: the list stays where it
-// is though its rows then end above the bottom of its view, with room left
-// below them, rather than coming down to its end and moving the line
-// clicked from under the pointer. The room goes as the user scrolls up, as
-// what comes fills it, from when a list with FollowEnd follows its end
-// again, or as the app scrolls the list.
-func (l *ListElement[T, K]) HoldStill() {
+// HoldStill is HoldPlace for a change that goes on for d, as rows gliding
+// to their heights do, or 0 for one of this frame, and that may also take
+// height away, as a fold closing near the end of a chat: the list stays
+// where it is though its rows then end above the bottom of its view, with
+// room left below them, rather than coming down to its end and moving the
+// line clicked from under the pointer. The room goes as the user scrolls
+// up, as what comes fills it, from when a list with FollowEnd follows its
+// end again, or as the app scrolls the list.
+func (l *ListElement[T, K]) HoldStill(d time.Duration) {
 	if l.Valid() {
 		l.HoldPlace()
-		l.v.still, l.v.short = true, false
+		l.v.still, l.v.short, l.v.stillTo = true, false, l.c.e.now.Add(d)
 		l.c.e.mark(l.id, dirtyWindow|dirtyPaint)
 	}
 }

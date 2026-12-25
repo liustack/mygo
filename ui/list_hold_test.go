@@ -185,7 +185,7 @@ func TestListHoldPlace(t *testing.T) {
 // follows its end again. Scrolling up takes the room back without a jump.
 func TestListHoldStill(t *testing.T) {
 	fold := func() (*laFold, Rect) {
-		f := laNewFold(40, false, nil, (*ListElement[int, int]).HoldStill)
+		f := laNewFold(40, false, nil, func(l *ListElement[int, int]) { l.HoldStill(0) })
 		before, _ := rowBox(f.l, 39)
 		for _, open := range []bool{true, false} {
 			if err := f.tt.Click("Message 39"); err != nil {

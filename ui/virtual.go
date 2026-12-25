@@ -203,20 +203,22 @@ type virtual[T any, K comparable] struct {
 	// frame laid out.
 	follow, following, userMoved bool
 	// still keeps the view from coming down to an end above its bottom
-	// (HoldStill), and short says it does so as the last layout left it.
-	still, short bool
-	gliding, atEndDue            bool
-	glide                        *Animation
-	lagFrom                      float64
-	glideAt                      time.Time
-	glideFor                     time.Duration
-	ends, endsWas                followMark[K]
-	endsFrom                     int
-	frameAt                      time.Time
-	lagWas                       float64
-	glideAtWas                   time.Time
-	glideForWas                  time.Duration
-	atEndSig                     *reactive.Signal[bool]
+	// (HoldStill), in each layout until stillTo, and while short,
+	// which says the last layout left room below the end.
+	still, short      bool
+	stillTo           time.Time
+	gliding, atEndDue bool
+	glide             *Animation
+	lagFrom           float64
+	glideAt           time.Time
+	glideFor          time.Duration
+	ends, endsWas     followMark[K]
+	endsFrom          int
+	frameAt           time.Time
+	lagWas            float64
+	glideAtWas        time.Time
+	glideForWas       time.Duration
+	atEndSig          *reactive.Signal[bool]
 	// keep, when set, returns the rows made and kept whether they are in
 	// view or not (Keep).
 	keep func() []int
@@ -1290,7 +1292,7 @@ func (v *virtual[T, K]) layout(full bool) {
 		}
 		end = i
 		bottom := y - gap
-		if v.still && !pinned {
+		if asked := v.still && !v.e.now.After(v.stillTo); v.still && !pinned {
 			if end == v.n && below == 0 && bottom < H-0.01 && (v.anchor > 0 || v.off > 0) {
 				v.short, v.atEnd = true, true
 				break
@@ -1298,8 +1300,8 @@ func (v *virtual[T, K]) layout(full bool) {
 			// The rows reach the bottom: they did not shrink, the user
 			// scrolled up to it, or what came filled the room left, from
 			// when the end is followed again.
-			filled := v.short && !v.userMoved
-			v.still, v.short = false, false
+			filled := v.short && !v.userMoved && !asked
+			v.still, v.short = asked, false
 			if filled && v.follow {
 				v.want, v.wantAlign, v.wantPart, v.wantFrames = v.n-1, style.End, false, 0
 				v.e.schedule(0, func() { v.e.mark(v.id, dirtyWindow) })
@@ -1444,7 +1446,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.follow && (v.userMoved || v.lagFrom == 0) {
 		// Scrolled away from the end, it stops following it; back to it,
 		// it follows again.
-		v.following = v.atEnd && !v.still || refollow
+		v.following = v.atEnd && !v.short || refollow
 		if v.userMoved {
 			v.lagFrom = 0
 		}
@@ -1498,7 +1500,7 @@ func (v *virtual[T, K]) layout(full bool) {
 // it are above the view, and what changes there moves the content and
 // that row alike, so it does not glide.
 func (v *virtual[T, K]) followEnd(justify style.Alignment) float64 {
-	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 {
+	if !v.following || v.userMoved || v.want >= 0 || v.n == 0 || v.still && !v.e.now.After(v.stillTo) {
 		v.ends.seen = false
 		return 0
 	}
