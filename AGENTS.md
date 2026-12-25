@@ -209,6 +209,8 @@ Windows GUI tests need Windows with the WebView2 Runtime (a GitHub Actions
   xdg-desktop-portal with PipeWire, loaded through purego, on Linux;
   errors.ErrUnsupported elsewhere. Its unit tests never reach the screen;
   `TestDevice` (`MYGO_SCREENCAPTURE=1`) does, and the system asks first.
+  The thumbnail plugin is Go only too: Quick Look's pictures of what is in
+  files, on macOS, never a file's icon in their place (`ErrNone`).
 - The `dist/` of npm packages is not committed: run `bun run build` after
   `bun install` (CI and releases do). Commit `internal/bridge/bridge.js`
   whenever its sources change, and keep the generated clients of examples
