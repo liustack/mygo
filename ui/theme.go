@@ -24,6 +24,13 @@ type Theme struct {
 	// show at, as a design system's disabled controls fade to 0.64: half
 	// when zero or outside (0, 1].
 	DisabledOpacity float32
+	// DisabledText colors the text of what is disabled, and the icons in
+	// it that take a text's color, in place of the colors they have
+	// enabled: under the dimming, which goes over it as over the rest, so
+	// that AppKit's disabledControlTextColor, black at a quarter, is
+	// style.RGBA(0, 0, 0, 0.5) here. A Disabled style with a TextColor, DimDisabled(false) and DisableAutoDimming go before it.
+	// Unset, text keeps its color and dims alone.
+	DisabledText style.Color
 	// Background fills the window.
 	Background style.Color
 	// Surface is the face of buttons, inputs and other controls;

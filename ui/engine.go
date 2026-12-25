@@ -1432,10 +1432,12 @@ func (e *engine) setTheme(t *Theme) {
 		if text {
 			bits |= dirtyText | dirtyLayout
 		}
-		if t.DisableAutoDimming != old.DisableAutoDimming || t.disabledOpacity() != old.disabledOpacity() {
-			// The opacity of what is disabled follows it (dimDisabled).
+		inked := t.DisabledText != old.DisabledText || t.DisabledText.IsSet() && t.DisableAutoDimming != old.DisableAutoDimming
+		if inked || t.DisableAutoDimming != old.DisableAutoDimming || t.disabledOpacity() != old.disabledOpacity() {
+			// The opacity of what is disabled follows it (dimDisabled), and
+			// the color of its text, and of what is inside it (inkDisabled).
 			for i := 1; i < len(e.nodes); i++ {
-				if e.nodes[i].flags&(flagDisabled|flagRemoved) == flagDisabled {
+				if n := &e.nodes[i]; n.flags&(flagDisabled|flagRemoved) == flagDisabled || inked && n.flags&flagRemoved == 0 && n.state&stateDisabled != 0 {
 					e.restyle(nodeID(i))
 				}
 			}

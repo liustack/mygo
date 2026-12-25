@@ -1112,6 +1112,7 @@ func (e *engine) restyle(id nodeID) {
 		} else if n.flags&flagDisabled != 0 {
 			r = e.dimDisabled(id, r)
 		}
+		r = e.inkDisabled(id, r)
 	}
 	if r == n.rstyle {
 		return

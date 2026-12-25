@@ -101,9 +101,20 @@ func (el Element) DimDisabled(dim bool) Element {
 		if e.x(id).undimmed != !dim {
 			e.x(id).undimmed = !dim
 			e.restyle(id)
+			if e.n(id).flags&flagDisabled != 0 && e.themeOf(id).DisabledText.IsSet() {
+				e.restyleIn(id)
+			}
 		}
 	}
 	return el
+}
+
+// restyleIn resolves the styles of what is inside id anew.
+func (e *engine) restyleIn(id nodeID) {
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		e.restyle(c)
+		e.restyleIn(c)
+	}
 }
 
 // undim returns the style r, which id resolved disabled, with the
@@ -147,6 +158,37 @@ func (e *engine) dimDisabled(id nodeID, r uint32) uint32 {
 	}
 	s.Opacity = style.Frac(o * e.themeOf(id).disabledOpacity())
 	s.mark(sa.UOpacity)
+	return e.styles.intern(s)
+}
+
+// inkDisabled returns the style r, which id resolved disabled, with the
+// theme's DisabledText for its text's color: where the element that disables
+// id, itself or one around it, dims as the theme says, and unless id's
+// Disabled style colors its text.
+func (e *engine) inkDisabled(id nodeID, r uint32) uint32 {
+	c := e.themeOf(id).DisabledText
+	if !c.IsSet() {
+		return r
+	}
+	by := id
+	for by != 0 && e.n(by).flags&flagDisabled == 0 {
+		by = e.n(by).parent
+	}
+	if by == 0 || e.n(by).state&stateDisabled == 0 {
+		return r
+	}
+	if x := e.ext[by]; x != nil && x.undimmed || e.themeOf(by).DisableAutoDimming {
+		return r
+	}
+	s := *e.styles.get(r)
+	if by != id && !s.TextColor.IsSet() {
+		return r // it takes that of the element around it
+	}
+	if d := e.styles.get(e.n(id).style).Disabled; d != nil && d.has(sa.UTextColor) {
+		return r
+	}
+	s.TextColor = c
+	s.mark(sa.UTextColor)
 	return e.styles.intern(s)
 }
 
