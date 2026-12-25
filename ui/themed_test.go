@@ -379,3 +379,33 @@ func TestWidgetsFollowTheFontSize(t *testing.T) {
 		}
 	}
 }
+
+// A color of style.HighContrast shows as its higher one while the desktop
+// asks for contrast, on each side of the pairs it holds, and goes back.
+func TestHighContrastColor(t *testing.T) {
+	usual := style.LightDark(style.RGB(200, 200, 200), style.RGB(60, 60, 60))
+	high := style.LightDark(style.RGB(90, 90, 90), style.RGB(170, 170, 170))
+	rule := style.HighContrast(usual, high)
+	tt := NewTester(func() { Box().Style(style.Width(40), style.Height(40), style.Background(rule)) }, 40, 40)
+	defer tt.Close()
+	at := func() uint8 {
+		r, _, _, _ := tt.Image().At(20, 20).RGBA()
+		return uint8(r >> 8)
+	}
+	for _, c := range []struct {
+		dark, high bool
+		want       uint8
+	}{{false, false, 200}, {false, true, 90}, {true, true, 170}, {true, false, 60}, {false, false, 200}} {
+		tt.SetPreferences(Preferences{HighContrast: c.high})
+		tt.SetDark(c.dark)
+		if got := at(); got != c.want {
+			t.Errorf("dark %v, high contrast %v: %d, want %d", c.dark, c.high, got, c.want)
+		}
+	}
+	if got, want := LightTheme().Resolve(rule.Alpha(0.5)).A, uint8(128); got != want {
+		t.Errorf("half of it has alpha %d, want %d", got, want)
+	}
+	if l, d, ok := rule.Pair(); !ok || l != style.RGB(200, 200, 200) || d != style.RGB(60, 60, 60) {
+		t.Errorf("its pair is %v / %v (%v), want the usual one", l, d, ok)
+	}
+}

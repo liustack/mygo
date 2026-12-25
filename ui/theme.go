@@ -12,6 +12,9 @@ import (
 // Resolve gives a color as the theme shows it.
 type Theme struct {
 	Dark bool
+	// HighContrast shows the colors style.HighContrast made as their
+	// higher ones. WithPreferences sets it as the desktop asks.
+	HighContrast bool
 	// DisableAutoDimming keeps disabled elements at their opacity, which
 	// otherwise show at half of it with what is inside them. An app that
 	// sets it shows being disabled in styles of its own (s.Disabled);
@@ -321,6 +324,9 @@ func (t *Theme) unfollow(f *followedTheme) {
 			*c = from
 		}
 	}
+	if t.HighContrast == f.to.HighContrast {
+		t.HighContrast = f.from.HighContrast
+	}
 	back(&t.Accent, f.from.Accent, f.to.Accent)
 	back(&t.AccentHover, f.from.AccentHover, f.to.AccentHover)
 	back(&t.AccentPressed, f.from.AccentPressed, f.to.AccentPressed)
@@ -340,6 +346,7 @@ func (t *Theme) unfollow(f *followedTheme) {
 func (t *Theme) follow(p Preferences) *Theme {
 	u := t.WithAccent(p.Accent)
 	if p.HighContrast {
+		u.HighContrast = true
 		text := t.Resolve(t.Text)
 		u.Border = t.Resolve(t.Border).Mix(text, 0.45)
 		u.BorderStrong = t.Resolve(style.Palette.BorderStrong).Mix(text, 0.45)

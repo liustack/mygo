@@ -6,7 +6,7 @@ import (
 )
 
 // Resolve returns c as the theme shows it: a color of style.Palette, or one
-// of style.LightDark, as t's, and any other color as it is. For drawing
+// of style.LightDark or style.HighContrast, as t's, and any other color as it is. For drawing
 // that takes colors whole, as a bitmap tinted in the text's color.
 func (t *Theme) Resolve(c style.Color) style.Color { return t.resolve(c, 0) }
 
@@ -26,6 +26,11 @@ func (t *Theme) resolve(c style.Color, depth int) style.Color {
 	var r style.Color
 	if tok := c.Token(); tok != 0 {
 		r = t.token(tok)
+	} else if usual, high, ok := c.Contrast(); ok {
+		r = usual
+		if t.HighContrast {
+			r = high
+		}
 	} else if light, dark, ok := c.Pair(); ok {
 		r = light
 		if t.Dark {

@@ -196,6 +196,26 @@ func (c Color) Pair() (light, dark Color, ok bool) {
 		return Color{}, Color{}, false
 	}
 	p := &adaptive.pairs[i]
+	if adaptive.high[i] {
+		if l, d, ok := p[0].Pair(); ok {
+			return l, d, true
+		}
+		return p[0], p[0], true
+	}
+	return p[0], p[1], true
+}
+
+// Contrast returns the colors of a color HighContrast made, and whether c
+// is one. The theme shows one of them, its alpha multiplied by c.A/255.
+func (c Color) Contrast() (usual, high Color, ok bool) {
+	if c.token < adaptiveBase {
+		return Color{}, Color{}, false
+	}
+	i := uint32(c.token - adaptiveBase)
+	if i >= adaptive.n.Load() || !adaptive.high[i] {
+		return Color{}, Color{}, false
+	}
+	p := &adaptive.pairs[i]
 	return p[0], p[1], true
 }
 
@@ -265,24 +285,48 @@ func LightDark(light, dark Color) Color {
 	if light == dark {
 		return light
 	}
+	return adaptiveColor(light, dark, false)
+}
+
+// HighContrast returns a color that shows as usual, and as high while the
+// window's theme is one of high contrast (ui.Theme's HighContrast), which
+// the default themes are while the desktop asks for it. Either may be a
+// color of Palette or of LightDark, which count among the same pairs:
+//
+//	rule := s.HighContrast(s.LightDark(faint, dim), s.LightDark(black, white))
+//
+// Mixing it, or asking for its Pair, takes the usual one.
+func HighContrast(usual, high Color) Color {
+	if usual == high {
+		return usual
+	}
+	return adaptiveColor(usual, high, true)
+}
+
+func adaptiveColor(a, b Color, high bool) Color {
 	adaptive.Lock()
 	defer adaptive.Unlock()
-	pair := [2]Color{light, dark}
-	if i, ok := adaptive.index[pair]; ok {
+	key := adaptiveKey{a, b, high}
+	if i, ok := adaptive.index[key]; ok {
 		return Color{token: i, A: 255, set: true}
 	}
 	n := adaptive.n.Load()
 	if n >= adaptiveMax {
-		return light
+		return a
 	}
-	adaptive.pairs[n] = pair
+	adaptive.pairs[n], adaptive.high[n] = [2]Color{a, b}, high
 	i := uint8(adaptiveBase + n)
 	if adaptive.index == nil {
-		adaptive.index = map[[2]Color]uint8{}
+		adaptive.index = map[adaptiveKey]uint8{}
 	}
-	adaptive.index[pair] = i
+	adaptive.index[key] = i
 	adaptive.n.Store(n + 1)
 	return Color{token: i, A: 255, set: true}
+}
+
+type adaptiveKey struct {
+	a, b Color
+	high bool
 }
 
 // The tokens of colors LightDark made start after Palette's.
@@ -291,11 +335,13 @@ const (
 	adaptiveMax  = 256 - adaptiveBase
 )
 
-// adaptive holds the pairs of LightDark: pairs[i] is token adaptiveBase+i,
-// written before n counts it, so that painting reads it without the lock.
+// adaptive holds the pairs of LightDark, and those of HighContrast, which
+// high marks: pairs[i] is token adaptiveBase+i, written before n counts
+// it, so that painting reads it without the lock.
 var adaptive struct {
 	sync.Mutex
 	pairs [adaptiveMax][2]Color
-	index map[[2]Color]uint8
+	high  [adaptiveMax]bool
+	index map[adaptiveKey]uint8
 	n     atomic.Uint32
 }
