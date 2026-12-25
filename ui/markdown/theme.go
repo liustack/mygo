@@ -57,6 +57,10 @@ type Theme struct {
 	// InlineCodePadding is the room inside the background at each end
 	// of inline code, in ems. Zero keeps the background hugging the glyphs.
 	InlineCodePadding float32
+	// InlineCodeTight leaves no margin at the end of code before full-width
+	// punctuation, as "，" or "。", which then stands as close to the code as
+	// to an ideograph, in place of InlineCodeMargin.
+	InlineCodeTight bool
 
 	// BlockSpacing is the space between blocks, in ems: 0.75. ItemSpacing
 	// is that between the items of a tight list: 0.25.
@@ -95,6 +99,14 @@ type Theme struct {
 	TableBorder, TableHeader, TableStripe Color
 	TableCellPadding                      [2]float32
 	TableMaxColumn                        float32
+	// TableRowsOnly leaves a table's lines between its rows alone, without
+	// those around it and between its columns, its first column starting
+	// at the edge of the text. TableHeaderText colors the text of the
+	// header row, and TableHeaderSize is its size in ems: as the other
+	// rows' when zero, in StrongWeight unless TableHeaderSize is set.
+	TableRowsOnly   bool
+	TableHeaderText Color
+	TableHeaderSize float32
 
 	// Mark is the background of text marked with <mark>.
 	Mark Color

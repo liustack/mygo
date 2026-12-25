@@ -400,6 +400,8 @@ func (sb *spanBuilder) codeRoom(r rune, size float32, after bool) float32 {
 	switch {
 	case unicode.IsSpace(r):
 		return 0
+	case after && sb.th.InlineCodeTight && unicode.IsPunct(r) && wideInk(r, after):
+		return size * codeHug
 	case unicode.IsPunct(r) && !wideInk(r, after):
 		return size * codeHug
 	}

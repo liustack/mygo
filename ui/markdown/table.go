@@ -95,7 +95,7 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 		rb := d.Block(k)
 		s := base
 		if rb.Header {
-			s.weight = th.StrongWeight
+			s = th.tableHeader(s)
 		}
 		cells := st.kidsOf(row)
 		for cell := k + 1; cell < rb.Next && cells.n < cols; cell = d.Block(cell).Next {
@@ -114,7 +114,11 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 				ts.cells[cr] = cw
 			}
 			k := cells.n
-			widths[k] = max(widths[k], min(cw.width, maxW)+2*padX+1)
+			room := 2 * padX
+			if th.TableRowsOnly && k == 0 {
+				room = padX
+			}
+			widths[k] = max(widths[k], min(cw.width, maxW)+room+1)
 			cells.add(cr)
 		}
 		if keep != 0 {
@@ -148,6 +152,27 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	if !slices.Equal(widths, ts.widths.Peek()) {
 		ts.widths.Set(slices.Clone(widths))
 	}
+}
+
+// tableHeader returns s as the spans of a header row's cells are styled,
+// and tableHeaderText how the text around them is.
+func (th *Theme) tableHeader(s spanStyle) spanStyle {
+	if th.TableHeaderSize == 0 {
+		s.weight = th.StrongWeight
+	} else {
+		s.size = th.em(th.TableHeaderSize)
+	}
+	if th.TableHeaderText.IsSet() {
+		s.color = th.TableHeaderText
+	}
+	return s
+}
+
+func (th *Theme) tableHeaderText() style.Attr {
+	if th.TableHeaderSize == 0 {
+		return style.FontWeight(th.StrongWeight)
+	}
+	return style.FontSize(th.em(th.TableHeaderSize))
 }
 
 // measure returns the width of paragraph p in base style s, on one line.
@@ -190,7 +215,10 @@ func (st *viewState) table(r *blockRow) {
 	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
 	border := th.TableBorder
 	ui.Column().Style(style.Overflow(style.ScrollX), style.Align(style.Start)).Children(func() {
-		grid := ui.Column().Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(th.em(0.3)), style.Overflow(style.Clip), style.NoShrink(true)).Role(ui.RoleTable)
+		grid := ui.Column().Style(style.NoShrink(true)).Role(ui.RoleTable)
+		if !th.TableRowsOnly {
+			grid.Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(th.em(0.3)), style.Overflow(style.Clip))
+		}
 		grid.Children(func() {
 			ui.For(kidsSignal(r), rowKey, func(row *blockRow) {
 				header := row.key.header
@@ -218,13 +246,18 @@ func (st *viewState) table(r *blockRow) {
 						box := ui.Column().Role(role).Style(style.Dynamic(func() style.Attr {
 							k := cell.number.Get()
 							s := style.Of(style.Padding(padY, padX), style.NoShrink(true))
+							if th.TableRowsOnly && k == 0 {
+								s = style.Of(style.Padding(padY, padX, padY, 0), style.NoShrink(true))
+							}
 							if w := ts.widths.Get(); k < len(w) {
 								s = style.Of(s, style.Width(w[k]))
 							}
 							return s
 						}))
 						box.Label(cell.plain)
-						box.Material(columnRule{border, cell.number})
+						if !th.TableRowsOnly {
+							box.Material(columnRule{border, cell.number})
+						}
 						box.Children(func() {
 							align := style.Start
 							switch cell.key.align {
@@ -235,7 +268,7 @@ func (st *viewState) table(r *blockRow) {
 							}
 							s := style.TextAlign(align)
 							if header {
-								s = style.Of(s, style.FontWeight(th.StrongWeight))
+								s = style.Of(s, th.tableHeaderText())
 							}
 							st.text(cell, s)
 						})
