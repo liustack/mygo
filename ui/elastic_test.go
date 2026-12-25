@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -558,4 +559,74 @@ func TestElasticScrollbar(t *testing.T) {
 	if r := thumb(); r != at {
 		t.Errorf("back at the top the thumb is %v, want %v", r, at)
 	}
+}
+
+// A text area goes past its ends as a scroll container does, leaves what
+// is around it alone while it does, and passes on a gesture that starts at
+// its end the way there.
+func TestElasticTextArea(t *testing.T) {
+	withElastic(t)
+	var area *TextAreaElement
+	outer := NewScrollState()
+	value := NewSignal(strings.Repeat("line\n", 60))
+	tt := NewTester(func() {
+		ScrollView().TrackScroll(outer).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Box().Style(style.Height(300), style.NoShrink(true))
+			area = TextArea(value).Lines(5, 5)
+			area.Style(style.Width(style.Fill), style.NoShrink(true))
+			Box().Style(style.Height(900), style.NoShrink(true))
+		})
+	}, 200, 600)
+	defer tt.Close()
+	area.ScrollTo(0, 0)
+	tt.Frame()
+	ed := tt.e.ext[area.node()].widget.(*textEdit)
+	r := area.Bounds()
+	p := touchpad{tt, Point{r.X + 20, r.Y + 30}, func() float32 { return ed.shownY() }}
+
+	outer.ScrollTo(0, 100)
+	tt.Frame()
+	p.at.Y -= 100
+	p.began()
+	if y := p.moved(0, 40); y != 40 || outer.Y() != 100 {
+		t.Fatalf("scrolled by 40 the text shows at %v, what is around it at %v, want 40 and 100", y, outer.Y())
+	}
+	y := p.moved(0, -140)
+	if want := band(-100, r.H, elasticBand); !within32(y, want, 0.5) || ed.scrollY != 0 || outer.Y() != 100 {
+		t.Errorf("pulled 100 past its top the text shows at %v, scrolled to %v, what is around it at %v, want %v, 0 and 100", y, ed.scrollY, outer.Y(), want)
+	}
+	if y := p.ended(); y >= 0 {
+		t.Errorf("let go it shows at %v at once, want it on its way back", y)
+	}
+	p.frames(60)
+	if y := p.shows(); y != 0 || tt.FrameRequested() {
+		t.Errorf("a second later it shows at %v, want at rest at its top", y)
+	}
+
+	p.began()
+	p.moved(0, -40)
+	if ed.shownY() != 0 || outer.Y() != 60 {
+		t.Errorf("a gesture from its top up shows the text at %v, what is around it at %v, want 0 and 60", ed.shownY(), outer.Y())
+	}
+	p.ended()
+}
+
+// A text area whose text fits leaves a touchpad's scrolls to what is
+// around it.
+func TestElasticTextAreaThatFits(t *testing.T) {
+	withElastic(t)
+	outer := NewScrollState()
+	tt := NewTester(func() {
+		ScrollView().TrackScroll(outer).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			TextArea(NewSignal("one line")).Lines(5, 5).Style(style.Width(style.Fill), style.NoShrink(true))
+			Box().Style(style.Height(900), style.NoShrink(true))
+		})
+	}, 200, 600)
+	defer tt.Close()
+	p := touchpad{tt, Point{30, 30}, outer.Y}
+	p.began()
+	if y := p.moved(0, 40); y != 40 {
+		t.Errorf("what is around it scrolled to %v, want 40", y)
+	}
+	p.ended()
 }

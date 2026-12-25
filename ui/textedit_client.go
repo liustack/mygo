@@ -271,7 +271,7 @@ func (ed *textEdit) BoundsForRange(r TextInputRange) (Rect, TextInputRange, bool
 		return b, actual, true
 	}
 	k, l, local := ed.local(v)
-	ox, oy := el-ed.scrollX, et+ed.paraTop(k)-ed.scrollY
+	ox, oy := el-ed.scrollX, et+ed.paraTop(k)-ed.shownY()
 	x, y, h := l.Caret(local)
 	if h == 0 {
 		h = ed.paras[k].h
@@ -297,7 +297,7 @@ func (ed *textEdit) BoundsForRange(r TextInputRange) (Rect, TextInputRange, bool
 func (ed *textEdit) IndexForPoint(p Point) (int, bool) {
 	ed.relayout()
 	el, et, _, _ := ed.e.style(ed.id).edges()
-	x, y := p.X-el+ed.scrollX, p.Y-et+ed.scrollY
+	x, y := p.X-el+ed.scrollX, p.Y-et+ed.shownY()
 	if ed.code != nil {
 		return ed.virtualUnits(min(ed.code.index(x), ed.virtualLen())), true
 	}
@@ -348,7 +348,7 @@ func (ed *textEdit) describe(an *platform.AccessNode) {
 			break
 		}
 		an.LineBoxes = append(an.LineBoxes, platform.AccessLineBox{Line: k,
-			Bounds: rectF(Rect{box.X, box.Y + t + py - ed.scrollY, box.W, ed.paras[k].h})})
+			Bounds: rectF(Rect{box.X, box.Y + t + py - ed.shownY(), box.W, ed.paras[k].h})})
 	}
 }
 

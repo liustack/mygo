@@ -43,6 +43,24 @@ func (ed *textEdit) scrollBy(dx, dy float32) bool {
 	return ed.scrollXY(dx, dy)
 }
 
+// shownY is where the text shows scrolled to: where it is scrolled, and
+// as far past its ends as a touchpad pulls it (elastic.go).
+func (ed *textEdit) shownY() float32 {
+	if xe := ed.e.ext[ed.id]; xe != nil {
+		return ed.scrollY + xe.overY
+	}
+	return ed.scrollY
+}
+
+// elasticExtent returns how far a text area is scrolled down, and how far
+// it goes (elasticArea): 0, 0 for a single line, which does not scroll.
+func (ed *textEdit) elasticExtent() (off, end float32) {
+	if !ed.multi {
+		return 0, 0
+	}
+	return ed.scrollY, max(0, ed.height()-ed.viewH)
+}
+
 // ownBarScroll scrolls a text area's text by (dx, dy), as its scroll
 // bars do (ownBars).
 func (ed *textEdit) ownBarScroll(dx, dy float32) { ed.scrollXY(dx, dy) }
@@ -280,7 +298,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		return past
 	}
 	p.Clip(inner, max(st.Radius-bw, 0), func() {
-		ox, oy := x0-ed.scrollX, y0-ed.scrollY
+		ox, oy := x0-ed.scrollX, y0-ed.shownY()
 		if ed.n() == 0 && ed.composing == "" && ed.placeholder != "" {
 			pp, px, py := ed.params(ed.placeholder), ox, oy
 			if !ed.multi {
@@ -307,11 +325,11 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		first := 0
 		if ed.multi {
 			// From the paragraph showing in the padding over the view.
-			first = min(ed.top, ed.paraAt(ed.scrollY-ed.padT))
+			first = min(ed.top, ed.paraAt(ed.shownY()-ed.padT))
 		}
 		for k := first; k < len(ed.paras); k++ {
 			py := ed.paraTop(k)
-			if py > ed.scrollY+h+ed.padB {
+			if py > ed.shownY()+h+ed.padB {
 				break
 			}
 			last = k
@@ -418,6 +436,7 @@ func (ed *textEdit) ownBarGeometry(box Rect) scrollGeometry {
 		x := box.X + box.W - sw - inset
 		g.vTrack = Rect{x - inset, box.Y + t, sw + 2*inset, h}
 		at, length := scrollThumb(box.Y+t, h, h, total, ed.scrollY, 24, 0, 0)
+		at, length = squeezedThumb(at, length, ed.shownY()-ed.scrollY, h, 24)
 		g.v = Rect{x, at, sw, length}
 	}
 	if ed.noWrap {

@@ -1685,6 +1685,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 	// as a canvas zooming with Ctrl and the wheel, hears it first.
 	for id := hit; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.onScroll != nil && x.virt == nil {
+			if e.elastic != nil && precise && e.elastic.takes(id, dy) {
+				break
+			}
 			took := false
 			fn := x.onScroll
 			e.handle(func() { took = fn(hdx, hdy) })

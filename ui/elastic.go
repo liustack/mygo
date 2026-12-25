@@ -59,9 +59,19 @@ type elasticScroller interface {
 	// sideways, as engine.scroll, or done false for a scroll that is not
 	// its own.
 	scroll(hit nodeID, dx, dy float32) (took, sideways, done bool)
+	// takes reports whether scroll is to have what goes dy down over the
+	// text area id, before the handlers around it.
+	takes(id nodeID, dy float32) bool
 	// tick moves what springs back on to now, and reports whether
 	// something still moves.
 	tick(now time.Time) bool
+}
+
+// elasticArea is a widget scrolling its own content down, as a text area
+// its text, that a touchpad takes past its ends as a scroll container's:
+// it shows its content as far past them as the node's overY says.
+type elasticArea interface {
+	elasticExtent() (off, end float32)
 }
 
 // newElastic makes what a touchpad's gestures do past the ends of scroll
@@ -283,6 +293,16 @@ func (s *elastic) scroll(hit nodeID, dx, dy float32) (took, sideways, done bool)
 	e.mods = mods
 	e.rehover()
 	return took, sideways, true
+}
+
+// takes reports whether a gesture going dy down is the text area id's to
+// scroll, before the handlers around it: one it scrolls already, or that
+// it has room for.
+func (s *elastic) takes(id nodeID, dy float32) bool {
+	if _, ok := s.e.ext[id].widget.(elasticArea); !ok || !s.along(id, 1) || s.e.wheel.Phase == ScrollNoPhase && !s.e.wheel.Momentum {
+		return false
+	}
+	return s.latch[1].id == id || dy != 0 && s.room(id, 1, dy) > 0
 }
 
 // find returns the container around hit that a gesture going d along axis
@@ -544,6 +564,13 @@ func (s *elastic) along(id nodeID, axis int) bool {
 		_, content, view := sb.barX()
 		return content > view
 	}
+	if _, ok := xe.widget.(elasticArea); ok {
+		if axis == 0 {
+			return false
+		}
+		_, end := s.extent(id, axis)
+		return end > 0.5
+	}
 	x, y := e.style(id).scrolls()
 	return axis == 0 && x || axis == 1 && y
 }
@@ -557,6 +584,9 @@ func (s *elastic) extent(id nodeID, axis int) (off, end float32) {
 			at, content, view = xe.virt.(sideBar).barX()
 		}
 		return float32(at), float32(content - view)
+	}
+	if a, ok := xe.widget.(elasticArea); ok {
+		return a.elasticExtent()
 	}
 	if axis == 0 {
 		return xe.scrollX, xe.contentW - n.w
@@ -599,6 +629,13 @@ func (s *elastic) content(id nodeID, axis int, d float32) float32 {
 		return 0
 	}
 	e, xe := s.e, s.e.x(id)
+	if a, ok := xe.widget.(elasticArea); ok {
+		was, _ := a.elasticExtent()
+		fn := xe.onScroll
+		e.handle(func() { fn(0, d) })
+		at, _ := a.elasticExtent()
+		return at - was
+	}
 	x0, y0 := e.wheelAt(id)
 	if virtualList(xe) != nil {
 		fn := xe.onScroll

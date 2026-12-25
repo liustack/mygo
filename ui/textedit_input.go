@@ -310,7 +310,7 @@ func (ed *textEdit) inputState() platform.TextInputState {
 	a, b := ed.sel()
 	st := platform.TextInputState{
 		Active:        true,
-		Caret:         rectF(ed.e.posedRect(ed.id, Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.scrollY, 1, ch})),
+		Caret:         rectF(ed.e.posedRect(ed.id, Rect{r.X + l + cx - ed.scrollX, r.Y + t + cy - ed.shownY(), 1, ch})),
 		Text:          ed.paraText(k),
 		Start:         max(0, min(a-pa, pb-pa)),
 		End:           max(0, min(b-pa, pb-pa)),
@@ -774,7 +774,7 @@ func (ed *textEdit) pointer(ev PointerEvent) {
 	}
 	l, t, _, _ := ed.e.style(ed.id).edges()
 	ed.relayout()
-	x, y := ev.X-l+ed.scrollX, ev.Y-t+ed.scrollY
+	x, y := ev.X-l+ed.scrollX, ev.Y-t+ed.shownY()
 	if !ed.multi {
 		y = 1
 	}
@@ -819,7 +819,7 @@ func (ed *textEdit) pastePrimary(at Point, text string) {
 	}
 	l, t, _, _ := ed.e.style(ed.id).edges()
 	ed.relayout()
-	x, y := at.X-l+ed.scrollX, at.Y-t+ed.scrollY
+	x, y := at.X-l+ed.scrollX, at.Y-t+ed.shownY()
 	if !ed.multi {
 		y = 1
 	}
@@ -917,7 +917,7 @@ func (ed *textEdit) menuAt(p Point, keys bool) {
 	r := e.absRect(ed.id)
 	l, t, _, _ := e.style(ed.id).edges()
 	ed.relayout()
-	x, y := p.X-r.X-l+ed.scrollX, p.Y-r.Y-t+ed.scrollY
+	x, y := p.X-r.X-l+ed.scrollX, p.Y-r.Y-t+ed.shownY()
 	if !ed.multi {
 		y = 1
 	}
