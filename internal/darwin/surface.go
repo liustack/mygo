@@ -166,6 +166,7 @@ type surface struct {
 	inside    bool
 	swipe     swipeTrack
 	gesture   scrollGesture
+	pinching  scrollGesture // the phases of a pinch, as of a scroll
 	// capture gives the content every key pressed first (CaptureKeys).
 	capture bool
 	// secondaryClick is set while the primary button is down for a secondary
@@ -1053,7 +1054,8 @@ func magnify(s *surface, ev id) {
 	// magnification is how much the pinch grew the content since its last
 	// event, as a fraction of its size then.
 	x, y := s.location(ev)
-	s.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: x, Y: y, Scale: 1 + msgFloat(ev, sel("magnification")), Mods: eventMods(ev)})
+	s.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: x, Y: y, Scale: 1 + msgFloat(ev, sel("magnification")), Mods: eventMods(ev),
+		Phase: s.pinching.phase(sendInt(ev, "phase"))})
 }
 
 func eventMods(ev id) platform.Modifiers {

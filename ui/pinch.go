@@ -11,6 +11,12 @@ type Pinch struct {
 	// above 1 apart, below together. Rotation is how far they turned it
 	// since, in radians clockwise, where the system tells.
 	Scale, Rotation float32
+	// Phase is where the pinch is in the gesture of the fingers on a
+	// touchpad, as a scroll's (ScrollEvent.Phase): ScrollBegan as they
+	// start, ScrollEnded or ScrollCanceled as they lift, for a picture that
+	// settles back within its bounds. Those two may grow it by nothing. A
+	// platform that does not tell sends ScrollNoPhase.
+	Phase ScrollPhase
 }
 
 // OnPinch runs fn as two fingers pinch or turn on the element, or on an
@@ -30,7 +36,7 @@ func (el Element) OnPinch(fn func(Pinch)) Element {
 
 // pinch hands a pinch to the innermost element hearing pinches.
 func (e *engine) pinch(ev platform.SurfaceEvent) bool {
-	if (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 {
+	if (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 && ev.Phase == platform.ScrollNoPhase {
 		// One that zooms and turns by nothing, as a touchpad tells a
 		// magnification of 0.
 		return false
@@ -45,7 +51,7 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 		}
 		r := e.absRect(id)
 		at := e.unpose(id, p)
-		pn := Pinch{X: at.X - r.X, Y: at.Y - r.Y, Scale: float32(ev.Scale), Rotation: float32(ev.Rotation)}
+		pn := Pinch{X: at.X - r.X, Y: at.Y - r.Y, Scale: float32(ev.Scale), Rotation: float32(ev.Rotation), Phase: ScrollPhase(ev.Phase)}
 		if pn.Scale == 0 {
 			pn.Scale = 1
 		}
@@ -59,4 +65,10 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 // Pinch pinches by scale at p, as two fingers or a touchpad do.
 func (t *Tester) Pinch(p Point, scale float32) {
 	t.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: float64(p.X), Y: float64(p.Y), Scale: float64(scale)})
+}
+
+// PinchPhase pinches by scale at p in a phase of a touchpad's gesture:
+// a test plays one from ScrollBegan to ScrollEnded with it.
+func (t *Tester) PinchPhase(p Point, scale float32, phase ScrollPhase) {
+	t.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: float64(p.X), Y: float64(p.Y), Scale: float64(scale), Phase: platform.ScrollPhase(phase)})
 }
