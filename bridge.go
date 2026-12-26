@@ -110,6 +110,9 @@ func (w *Window) pageScripts() []platform.UserScript {
 	if w.consoleHooked {
 		scripts = append(scripts, platform.UserScript{Source: consoleScript(w)})
 	}
+	if w.resourcesHooked {
+		scripts = append(scripts, platform.UserScript{Source: resourcesScript(w), AllFrames: true})
+	}
 	if w.preload != "" {
 		scripts = append(scripts, platform.UserScript{Source: w.preload, AllFrames: w.preloadAllFrames})
 	}
@@ -371,6 +374,12 @@ func (w *Window) handleMessage(msg string) {
 		}
 		return
 	}
+	if strings.HasPrefix(msg, `{"t":"resource",`) { // resources.go, as the console's
+		if w.resourcesHooked {
+			resourceMessage(w, msg)
+		}
+		return
+	}
 	// A source's value is the largest message a page sends: decode only
 	// what routes it, and let the call's goroutine decode the value. The
 	// bridge writes "t" first, so the prefix catches every value it sends;
@@ -527,6 +536,32 @@ func consoleMessageOf(w *Window, msg string) {
 	// The URLs WebView2 gives the app's schemes, as Page.URL names them;
 	// the text is the page's own.
 	fire1(&w.onConsoleMessage, ConsoleMessage{Level: level, Text: m.V, URL: appURL(m.U), Line: m.N, Column: m.C, Stack: appURLs(m.S), Uncaught: m.X})
+}
+
+// linkResources links what tells of the page's resources (OnResourceFailed).
+func linkResources() {
+	resourcesOnce.Do(func() {
+		resourcesScript = func(w *Window) string {
+			return bridge.ResourcesScript(bridge.ResourcesConfig{Secret: w.secret, Untrusted: w.untrusted})
+		}
+		resourceMessage = resourceMessageOf
+	})
+}
+
+// resourceMessageOf tells the listeners a message of the resources script.
+// Main thread only.
+func resourceMessageOf(w *Window, msg string) {
+	var m struct {
+		U string `json:"u"` // URL
+		K string `json:"k"` // kind
+		B bool   `json:"b"` // blocked
+		S string `json:"s"` // source and line
+		N int    `json:"n"`
+	}
+	if err := json.Unmarshal(stringBytes(msg), &m, jsontext.AllowInvalidUTF8(true)); err != nil {
+		return
+	}
+	fire1(&w.onResourceFailed, ResourceFailure{URL: appURL(m.U), Kind: ResourceKind(m.K), Blocked: m.B, Source: appURL(m.S), Line: m.N})
 }
 
 // findScript returns the script with which FindInPage asks the bridge.

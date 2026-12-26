@@ -31,6 +31,8 @@ func (w *Window) handleMessage(msg string) {}
 
 func linkConsole() {}
 
+func linkResources() {}
+
 const consoleMuteScript = ""
 
 func findScript(text string, opts FindOptions) string { return "" }

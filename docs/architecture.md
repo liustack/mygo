@@ -1609,6 +1609,16 @@ document start into the main frame. It installs:
   (`linkConsole`), so apps that don't listen link neither, unless they
   call `Bind`, which keeps every exported method of `*Page`. The same in
   every engine; WKWebView has no API for them.
+- What a page did not get (`Page.OnResourceFailed`) is hooked and linked as
+  the console is (`hookResources`, `linkResources`), with a script of its own,
+  `resources-script.ts` → `internal/bridge/resources.js`, in every frame, of
+  which the ones of the page's origin hand their messages to the top one,
+  which alone has the secret's transport. It listens for
+  `securitypolicyviolation` and for the `error` events of elements, which do
+  not bubble, while capturing. In an untrusted page it puts a
+  `RTCPeerConnection` in the place of the one `untrustedScript` took, which
+  tells and throws. The core tells the same listeners of what it refused
+  itself (`Window.refused`): navigations, windows and downloads.
 
 The transport is `window.webkit.messageHandlers.mygo.postMessage` on both
 WebKit platforms and `window.chrome.webview.postMessage` on WebView2, but
@@ -1700,6 +1710,7 @@ Trust):
 | `{"t":"drag"}` / `{"t":"dblclick"}` | mousedown / double click on a drag region |
 | `{"t":"context-menu","x":X,"y":Y,"l":link,"lt":text,"i":image,"m":media,"s":selection,"e":true}` | the page's `contextmenu` event, not cancelled, at X, Y in CSS pixels: what it opens on, empty parts left out (kept only while `OnContextMenu` has a listener) |
 | `{"t":"console","l":level,"v":text,"u":url,"n":line,"c":column,"s":stack,"x":uncaught}` | the page logged with its console (`l` is `log`, `info`, `warn`, `error` or `debug`), or did not catch an error (`x` is `true`), empty parts left out (from the console script, which pages run only while `OnConsoleMessage` has a listener) |
+| `{"t":"resource","u":url,"k":kind,"b":blocked,"s":source,"n":line}` | the page asked for something and did not get it (from the resources script, which pages run only while `OnResourceFailed` has a listener) |
 
 Go → page, batched into one `__mygo.receive([...])` evaluation per
 main-loop turn. JavaScriptCore runs a script of that shape, `a.b(JSON)`,

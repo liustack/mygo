@@ -943,6 +943,7 @@ Page events, on `win.Page()`:
 | `OnAudibleChanged(func(audible bool))` | the page started or stopped [making sound](#sound) |
 | `OnCaptureStateChanged(func(kind mygo.CaptureKind, s mygo.CaptureState))` | the page started or stopped [capturing](#camera-and-microphone) the camera, the microphone or the display, or the capture was muted or unmuted |
 | `OnConsoleMessage(func(m mygo.ConsoleMessage))` | the page [logged](#the-pages-console) with its console, or did not catch an error |
+| `OnResourceFailed(func(f mygo.ResourceFailure))` | the page [did not get](#what-a-page-did-not-get) something it asked for: it was blocked, or failed to load |
 
 Keep a window on the app's own pages and open other links in the browser:
 
@@ -1654,6 +1655,34 @@ Policy, goes to the inspector alone. On macOS and Linux, `Page.Eval` of code
 that is not an expression, such as `a(); b()`, which MyGo tries as one
 first, makes WebKit fire the page's `error` event with `Script error.`,
 which a listener hears as `Uncaught Script error.`.
+
+### What a page did not get
+
+`OnResourceFailed` hears what the page asked for and did not get, to tell the
+author of a page what is wrong with it:
+
+```go
+win.Page().OnResourceFailed(func(f mygo.ResourceFailure) {
+	log.Printf("%s %s, blocked: %v", f.Kind, f.URL, f.Blocked)
+})
+```
+
+`Blocked` is set for what the page's Content Security Policy blocked, and for
+the navigations, windows and downloads that the app, or an
+[untrusted page](frontend.md#untrusted-pages)'s defaults, did not let it have,
+whose `Kind` is `ResourceNavigation`, `ResourceWindow` and `ResourceDownload`.
+It is not for the images, scripts, style sheets, media and frames that failed
+to load. `Source` and `Line` are the code that asked, where the engine tells.
+In an untrusted page, which has no WebRTC, a page that tries to use it is
+heard as `ResourceWebRTC`, with the servers it named.
+
+As for the console, pages run a script of MyGo's for it only while there is a
+listener, on the main thread: listen before the page loads. It hears the page
+and its iframes of the same origin, and one resource may be told of twice, as
+blocked and as failed. It does not hear a worker's requests, what a style
+sheet asked for and did not find, nor what [content rules](#blocking-content)
+blocked that no element or policy tells of, as a `fetch`, which the page's
+own error tells.
 
 ### The web inspector
 

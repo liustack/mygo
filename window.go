@@ -583,6 +583,9 @@ type Window struct {
 	// thread only.
 	consoleHooked    bool
 	onConsoleMessage listeners[func(ConsoleMessage)]
+	// resourcesHooked is consoleHooked for OnResourceFailed.
+	resourcesHooked  bool
+	onResourceFailed listeners[func(ResourceFailure)]
 	onFileChooser    listeners[func(*FileChooser)]
 	inFileChooser    bool // main thread only: inside handleFileChooser
 	// capture is what the backend last told of the page's capture of
@@ -2660,12 +2663,18 @@ func (h *windowHandler) WillNavigate(nav platform.Navigation) bool {
 	if !nav.IsMainFrame || nav.Unasked {
 		return true
 	}
+	var allow bool
 	if h.w.untrusted && h.w.onWillNavigate.len() == 0 {
-		return pageOrigin(nav.URL) == h.w.origin
+		allow = pageOrigin(nav.URL) == h.w.origin
+	} else {
+		e := &NavigateEvent{URL: nav.URL, UserInitiated: nav.UserInitiated}
+		fire1(&h.w.onWillNavigate, e)
+		allow = !e.prevented
 	}
-	e := &NavigateEvent{URL: nav.URL, UserInitiated: nav.UserInitiated}
-	fire1(&h.w.onWillNavigate, e)
-	return !e.prevented
+	if !allow {
+		h.w.refused(ResourceNavigation, nav.URL)
+	}
+	return allow
 }
 
 func (h *windowHandler) NavigationStarted(string) {}
@@ -2746,6 +2755,7 @@ func (h *windowHandler) NewWindow(req platform.NewWindowRequest) platform.Window
 	r := WindowOpenRequest{URL: req.URL, FrameName: req.FrameName, Width: req.Width, Height: req.Height, UserInitiated: req.UserInitiated}
 	if handler == nil {
 		if h.w.untrusted {
+			h.w.refused(ResourceWindow, req.URL)
 			return nil
 		}
 		if u, err := url.Parse(req.URL); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
@@ -2757,6 +2767,7 @@ func (h *windowHandler) NewWindow(req platform.NewWindowRequest) platform.Window
 	}
 	opts := handler(r)
 	if opts == nil {
+		h.w.refused(ResourceWindow, req.URL)
 		return nil
 	}
 	o := *opts

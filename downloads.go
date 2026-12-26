@@ -65,6 +65,7 @@ func (h *windowHandler) DownloadStarted(url, suggested string) string {
 	servingScheme = false
 	w := h.w
 	if w.untrusted && w.onWillDownload.len() == 0 {
+		w.refused(ResourceDownload, url)
 		return ""
 	}
 	name := filepath.Base(filepath.Clean("/" + strings.ReplaceAll(suggested, `\`, "/")))
@@ -79,6 +80,7 @@ func (h *windowHandler) DownloadStarted(url, suggested string) string {
 	path := e.Path
 	if e.prevented {
 		path = ""
+		w.refused(ResourceDownload, url)
 	}
 	if c := downloadControls.Load(); c != nil {
 		c.started(w, e, path, served)

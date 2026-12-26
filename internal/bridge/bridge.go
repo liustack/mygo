@@ -86,6 +86,31 @@ func ConsoleScript(cfg ConsoleConfig) string {
 // formatting nothing, until ConsoleScript runs in the page again.
 const ConsoleMuteScript = `(function(h){if(h)h.muted=true})(window[Symbol.for("mygo.console")]);`
 
+// resourcesSource is the script of the pages whose failed resources Go
+// listens to, which only apps that call Page.OnResourceFailed link.
+//
+//go:embed resources.js
+var resourcesSource string
+
+// ResourcesConfig is passed to the resources script as __MYGO_RESOURCES__.
+type ResourcesConfig struct {
+	// Secret prefixes every message the script posts, as Config's.
+	Secret string `json:"secret"`
+	// Untrusted has the script stand in for the WebRTC an untrusted page
+	// does not have, to tell of the page's wanting it.
+	Untrusted bool `json:"untrusted"`
+}
+
+// ResourcesScript returns the resources script configured for one window. It
+// posts what the page's Content Security Policy blocked and what did not
+// load, in the page's document and in its iframes of its own origin, as
+// {"t":"resource","u":url,"k":kind,"b":blocked,"s":source,"n":line}. It
+// hooks a document once, wherever it is injected.
+func ResourcesScript(cfg ResourcesConfig) string {
+	b, _ := json.Marshal(cfg)
+	return "(function(__MYGO_RESOURCES__){\n" + resourcesSource + "})(" + string(b) + ");"
+}
+
 // TitleBarEvent tells a page of a window with a hidden title bar the room
 // the window controls take. The bridge keeps it in the --mygo-titlebar-*
 // CSS variables.

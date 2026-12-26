@@ -597,6 +597,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `OnAudibleChanged(func(audible bool))` | 页面开始或停止[发出声音](#声音) |
 | `OnCaptureStateChanged(func(kind mygo.CaptureKind, s mygo.CaptureState))` | 页面开始或停止[捕获](#摄像头和麦克风)摄像头、麦克风或显示器，或捕获被静音或取消静音 |
 | `OnConsoleMessage(func(m mygo.ConsoleMessage))` | 页面用控制台[输出了消息](#页面的控制台)，或有错误未被捕获 |
+| `OnResourceFailed(func(f mygo.ResourceFailure))` | 页面请求的内容[没有拿到](#页面没有拿到的内容)：被阻止，或加载失败 |
 
 让窗口停留在应用自己的页面上，并在浏览器中打开其他链接：
 
@@ -1055,6 +1056,20 @@ win.Page().OnConsoleMessage(func(m mygo.ConsoleMessage) {
 只有存在监听器时，页面才为此付出开销。第一个监听器会让窗口的页面在文档开始时运行 MyGo 的一个脚本，它位于 MyGo 的运行时之后、`PreloadScript` 之前，并立即在当前显示的页面中运行；最后一个监听器移除后，之后加载的页面不再运行它，当前显示的页面则保留它的包装函数（页面自己的包装函数，如错误上报工具的，可能会调用它们），但在下一个监听器到来之前，它们不再格式化或发送任何内容。该脚本包装控制台的方法，这些方法仍会输出到检查器，只是检查器会把 MyGo 的脚本显示为调用位置；它还监听窗口的 `error` 和 `unhandledrejection` 事件：页面自己的监听器调用 `preventDefault()`，只会对检查器隐藏错误，不会对 Go 隐藏。它在 macOS、Linux 和 Windows 上的表现相同，适用于任何来源的页面。
 
 它只接收页面自己的文档，不包括其 iframe 和 worker，也只接收经过控制台方法的内容：引擎自己输出的内容，例如加载失败的资源或违反页面内容安全策略（Content Security Policy）的行为，只会出现在检查器中。在 macOS 和 Linux 上，用 `Page.Eval` 运行不是表达式的代码（如 `a(); b()`）时，MyGo 会先把它当作表达式尝试，这会让 WebKit 以 `Script error.` 触发页面的 `error` 事件，监听器收到的是 `Uncaught Script error.`。
+
+### 页面没有拿到的内容
+
+`OnResourceFailed` 接收页面请求了却没有拿到的内容，用来告诉页面的作者哪里有问题：
+
+```go
+win.Page().OnResourceFailed(func(f mygo.ResourceFailure) {
+	log.Printf("%s %s, blocked: %v", f.Kind, f.URL, f.Blocked)
+})
+```
+
+页面的内容安全策略（Content Security Policy）阻止的内容，以及应用或[不受信任的页面](frontend.md#不受信任的页面)的默认设置不允许的导航、窗口和下载，`Blocked` 为 `true`，后三者的 `Kind` 是 `ResourceNavigation`、`ResourceWindow` 和 `ResourceDownload`。加载失败的图片、脚本、样式表、媒体和 iframe 则为 `false`。引擎给出时，`Source` 和 `Line` 是发出请求的代码。不受信任的页面没有 WebRTC，它尝试使用时会收到 `ResourceWebRTC` 以及它指定的服务器。
+
+与控制台一样，只有存在监听器时，页面才运行 MyGo 的脚本，监听器在主线程上调用，所以要在页面加载之前监听。它接收页面及其同源 iframe 的内容，同一个资源可能收到两次：一次是被阻止，一次是加载失败。它不接收 worker 的请求、样式表请求而没有找到的内容，也不接收[内容规则](#阻止内容)阻止而没有元素或策略告知的内容，例如 `fetch`，页面自己的错误会说明它。
 
 ### Web 检查器
 
