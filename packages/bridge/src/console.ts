@@ -21,6 +21,8 @@ export interface ConsoleMessage {
   c?: number;
   /** The frames of the stack, one per line. */
   s?: string;
+  /** It is an uncaught error or an unhandled rejection. */
+  x?: true;
 }
 
 /** The page's window, as the hook uses it. */
@@ -123,7 +125,7 @@ function uncaught(e: any, max: number): ConsoleMessage | null {
   }
   const frames = isError(error) ? stackFrames(error.stack, errorHeader(error)) : "";
   const place: Place | null = e.filename ? { url: String(e.filename), line: Number(e.lineno) || 0, column: Number(e.colno) || 0 } : callSite(frames, 0);
-  return message("error", text, place, frames, max);
+  return { ...message("error", text, place, frames, max), x: true };
 }
 
 /** The message of a promise rejected with no handler. */
@@ -133,7 +135,7 @@ function rejection(e: any, max: number): ConsoleMessage | null {
   const error = isError(reason);
   const frames = error ? stackFrames(reason.stack, errorHeader(reason)) : "";
   const text = "Uncaught (in promise) " + (error ? errorHeader(reason) : formatArgs([reason], max));
-  return message("error", text, callSite(frames, 0), frames, max);
+  return { ...message("error", text, callSite(frames, 0), frames, max), x: true };
 }
 
 function message(level: ConsoleLevel, text: string, place: Place | null, frames: string, max: number): ConsoleMessage {

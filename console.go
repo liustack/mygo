@@ -48,6 +48,9 @@ type ConsoleMessage struct {
 	// writes them, "at f (https://app.example/main.js:3:7)" in WebView2
 	// and "f@https://app.example/main.js:3:7" in WebKit.
 	Stack string
+	// Uncaught says that it is an error the page did not catch or a promise
+	// rejected with no handler, and not a message it logged.
+	Uncaught bool
 }
 
 // maxConsoleMessage is the size of the largest message of a page's console

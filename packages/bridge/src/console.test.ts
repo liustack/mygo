@@ -195,6 +195,7 @@ describe("uncaught errors", () => {
         n: 3,
         c: 7,
         s: "at f (https://app.test/a.js:3:7)\nat https://app.test/a.js:9:1",
+        x: true,
       },
     ]);
   });
@@ -205,8 +206,8 @@ describe("uncaught errors", () => {
     fire("error", { message: "Script error.", filename: "", lineno: 0, colno: 0, error: null });
     fire("error", { type: "error" }); // an Event, not an ErrorEvent
     expect(sent).toEqual([
-      { t: "console", l: "error", v: "Uncaught str", u: "https://app.test/", n: 2, c: 3 },
-      { t: "console", l: "error", v: "Uncaught Script error." },
+      { t: "console", l: "error", v: "Uncaught str", u: "https://app.test/", n: 2, c: 3, x: true },
+      { t: "console", l: "error", v: "Uncaught Script error.", x: true },
     ]);
   });
 
@@ -226,9 +227,10 @@ describe("uncaught errors", () => {
         n: 4,
         c: 11,
         s: "load@https://app.test/main.js:4:11\nglobal code@https://app.test/main.js:8:1",
+        x: true,
       },
-      { t: "console", l: "error", v: "Uncaught (in promise) nope" },
-      { t: "console", l: "error", v: "Uncaught (in promise) {code: 7}" },
+      { t: "console", l: "error", v: "Uncaught (in promise) nope", x: true },
+      { t: "console", l: "error", v: "Uncaught (in promise) {code: 7}", x: true },
     ]);
   });
 });

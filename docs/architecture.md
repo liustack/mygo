@@ -1699,7 +1699,7 @@ Trust):
 | `{"t":"content-size","w":W,"h":H,"sw":SW,"sh":SH}` | the size of the content of a window that fits it, and the room of its scrollbars, in CSS pixels |
 | `{"t":"drag"}` / `{"t":"dblclick"}` | mousedown / double click on a drag region |
 | `{"t":"context-menu","x":X,"y":Y,"l":link,"lt":text,"i":image,"m":media,"s":selection,"e":true}` | the page's `contextmenu` event, not cancelled, at X, Y in CSS pixels: what it opens on, empty parts left out (kept only while `OnContextMenu` has a listener) |
-| `{"t":"console","l":level,"v":text,"u":url,"n":line,"c":column,"s":stack}` | the page logged with its console (`l` is `log`, `info`, `warn`, `error` or `debug`), or did not catch an error, empty parts left out (from the console script, which pages run only while `OnConsoleMessage` has a listener) |
+| `{"t":"console","l":level,"v":text,"u":url,"n":line,"c":column,"s":stack,"x":uncaught}` | the page logged with its console (`l` is `log`, `info`, `warn`, `error` or `debug`), or did not catch an error (`x` is `true`), empty parts left out (from the console script, which pages run only while `OnConsoleMessage` has a listener) |
 
 Go → page, batched into one `__mygo.receive([...])` evaluation per
 main-loop turn. JavaScriptCore runs a script of that shape, `a.b(JSON)`,

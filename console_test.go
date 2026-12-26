@@ -103,10 +103,10 @@ func TestPageConsoleMessage(t *testing.T) {
 	}
 
 	page(fw, `{"t":"console","l":"warn","v":"careful","u":"https://app.test/a.js","n":3,"c":7}`)
-	page(fw, `{"t":"console","l":"error","v":"Uncaught Error: boom","n":1,"s":"at f (https://app.test/a.js:1:2)\nat g"}`)
+	page(fw, `{"t":"console","l":"error","v":"Uncaught Error: boom","n":1,"s":"at f (https://app.test/a.js:1:2)\nat g","x":true}`)
 	expect("two messages",
 		ConsoleMessage{Level: ConsoleWarn, Text: "careful", URL: "https://app.test/a.js", Line: 3, Column: 7},
-		ConsoleMessage{Level: ConsoleError, Text: "Uncaught Error: boom", Line: 1, Stack: "at f (https://app.test/a.js:1:2)\nat g"},
+		ConsoleMessage{Level: ConsoleError, Text: "Uncaught Error: boom", Line: 1, Stack: "at f (https://app.test/a.js:1:2)\nat g", Uncaught: true},
 	)
 	// Every level as itself, one Go doesn't know as a log; a lone
 	// surrogate, which no Go string holds, as U+FFFD.
