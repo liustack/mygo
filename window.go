@@ -117,7 +117,8 @@ type WindowOptions struct {
 	// It never activates the app nor takes the keyboard, is on every Space
 	// and in no list of windows, has no frame, so that Width and Height are
 	// the page's, and its page is not throttled
-	// (PageOptions.BackgroundThrottling). Show, ShowInactive and SetOpacity
+	// (PageOptions.BackgroundThrottling). Native UI (Content) draws in it as
+	// well, though other windows cover it. Show, ShowInactive and SetOpacity
 	// leave it as it is. The page still draws only as the display does: not
 	// while it sleeps. This is for macOS. Elsewhere the window stays hidden,
 	// and its page may draw nothing.

@@ -718,7 +718,14 @@ func (s *surface) metalLayer() id {
 // Occluded reports whether nothing of the window shows on screen: hidden,
 // minimized, on another space or covered by other windows, which still
 // get display link ticks.
-func (s *surface) Occluded() bool { return !s.visible() }
+func (s *surface) Occluded() bool {
+	if o := s.w.opts; o != nil && o.Unseen && !s.w.orderedOut {
+		// A window nobody sees draws all the same, behind the others: its
+		// native UI is there to be pictured or measured, as its page is.
+		return false
+	}
+	return !s.visible()
+}
 
 // visible reports whether some of the window shows on screen: none since
 // Hide ordered it out (orderedOut), before AppKit tells so.
