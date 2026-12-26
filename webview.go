@@ -153,6 +153,10 @@ func (v *WebView) SetBackgroundColor(color string) error { return v.w.SetBackgro
 // CapturePage returns a PNG screenshot of the web view's page.
 func (v *WebView) CapturePage() ([]byte, error) { return v.w.CapturePage() }
 
+// CapturePageAs is CapturePage with the width and the format of the
+// screenshot.
+func (v *WebView) CapturePageAs(o CaptureOptions) ([]byte, error) { return v.w.CapturePageAs(o) }
+
 // Destroy closes the web view and its page. Its window no longer shows it
 // where the view still places it.
 func (v *WebView) Destroy() { onMain(v.w.destroyWebView) }

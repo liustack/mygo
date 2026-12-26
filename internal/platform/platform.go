@@ -599,6 +599,17 @@ type WindowOptions struct {
 	OwnScene bool
 }
 
+// CaptureOptions is how a snapshot of a page is given
+// (mygo.CaptureOptions): how many pixels wide, 0 for as many as it has, and
+// as a JPEG of a quality from 1 to 100, 0 for a PNG.
+type CaptureOptions struct{ Width, Quality int }
+
+// PageCapturer is a Window or a WebView that takes a snapshot of its page as
+// asked. The core makes it from the one of CapturePage where it isn't.
+type PageCapturer interface {
+	CapturePageAs(o CaptureOptions, cb func(data []byte, err error))
+}
+
 // SessionProxyConfig describes an HTTP CONNECT proxy for one desktop website data store.
 type SessionProxyConfig struct {
 	// HTTPProxy is the proxy endpoint as an http URL with a numeric IP address

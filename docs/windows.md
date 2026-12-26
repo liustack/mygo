@@ -1333,7 +1333,13 @@ pdf, err := win.Page().PrintToPDF(mygo.PDFOptions{
 })
 
 png, err := win.CapturePage() // what the window shows, as a PNG
+jpg, err := win.CapturePageAs(mygo.CaptureOptions{Width: 640, Quality: 80}) // 640 pixels wide, as a JPEG
 ```
+
+To take a picture of a page nobody sees, make its window with
+`WindowOptions.Unseen` (macOS): the page of a hidden window draws nothing.
+The window of an unseen one is in place, wholly clear and behind all others,
+without activating the app or taking the keyboard or the mouse.
 
 `PrintToPDF` lays the page out for printing, so its print style sheets
 apply. The zero `PDFOptions` prints Letter pages in portrait with margins of

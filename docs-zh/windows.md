@@ -869,7 +869,10 @@ pdf, err := win.Page().PrintToPDF(mygo.PDFOptions{
 })
 
 png, err := win.CapturePage() // what the window shows, as a PNG
+jpg, err := win.CapturePageAs(mygo.CaptureOptions{Width: 640, Quality: 80}) // 640 pixels wide, as a JPEG
 ```
+
+要给没人看见的页面拍图，用 `WindowOptions.Unseen` 创建它的窗口（macOS）：隐藏窗口的页面什么也不绘制。这种窗口已经就位，但完全透明，排在所有窗口后面，不会激活应用，也不会占用键盘或鼠标。
 
 `PrintToPDF` 为打印而布局页面，所以其打印样式表会生效。零值 `PDFOptions` 打印 Letter 页面，纵向，边距 0.4 英寸，没有背景，如同浏览器的打印对话框。
 

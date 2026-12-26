@@ -2873,15 +2873,54 @@ func (w *window) CapturePage(cb func([]byte, error)) {
 	})
 }
 
+// CapturePageAs has WebKit scale the page as it draws it, which costs less
+// than a picture of all its pixels made smaller.
+func (w *window) CapturePageAs(o platform.CaptureOptions, cb func([]byte, error)) {
+	withPool(func() {
+		blk := newBlock(func(_ objc.Block, img id, err id) {
+			if err != 0 || img == 0 {
+				cb(nil, nsError(err))
+				return
+			}
+			withPool(func() {
+				if o.Quality > 0 {
+					cb(jpegFromImage(img, float64(o.Quality)/100), nil)
+				} else {
+					cb(pngFromImage(img), nil)
+				}
+			})
+		})
+		defer blk.Release()
+		var cfg id
+		if o.Width > 0 {
+			cfg = autorelease(alloc("WKSnapshotConfiguration"))
+			// In points, of which WebKit draws as many pixels as the display
+			// the web view is on.
+			points := float64(o.Width) / max(msgFloat(w.top().win, sel("backingScaleFactor")), 1)
+			send(cfg, "setSnapshotWidth:", uintptr(msgFloatID(class("NSNumber"), sel("numberWithDouble:"), points)))
+		}
+		send(w.web, "takeSnapshotWithConfiguration:completionHandler:", uintptr(cfg), uintptr(blk))
+	})
+}
+
 // pngFromImage encodes an NSImage as PNG.
 func pngFromImage(img id) []byte {
+	return encodeImage(img, 4, send(class("NSDictionary"), "dictionary")) // NSBitmapImageFileTypePNG
+}
+
+// jpegFromImage encodes an NSImage as JPEG, of a quality from 0 to 1.
+func jpegFromImage(img id, quality float64) []byte {
+	return encodeImage(img, 3, send(class("NSDictionary"), "dictionaryWithObject:forKey:", // NSBitmapImageFileTypeJPEG
+		uintptr(msgFloatID(class("NSNumber"), sel("numberWithDouble:"), quality)), uintptr(nsString("NSImageCompressionFactor"))))
+}
+
+func encodeImage(img id, as uintptr, properties id) []byte {
 	tiff := send(img, "TIFFRepresentation")
 	rep := send(class("NSBitmapImageRep"), "imageRepWithData:", uintptr(tiff))
 	if rep == 0 {
 		return nil
 	}
-	data := send(rep, "representationUsingType:properties:", 4, uintptr(send(class("NSDictionary"), "dictionary")))
-	return goBytes(data)
+	return goBytes(send(rep, "representationUsingType:properties:", as, uintptr(properties)))
 }
 
 // securityOrigin renders a WKSecurityOrigin like a URL origin.

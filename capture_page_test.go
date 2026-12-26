@@ -3,7 +3,11 @@
 package mygo
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"testing"
 
 	"github.com/egoist/mygo/internal/wait"
@@ -96,5 +100,53 @@ func TestCapturePageWindowCloses(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Where the backend takes a screenshot only as it is, it is made as wide as
+// asked for, and into a JPEG, on white where the page is clear.
+func TestCapturePageAs(t *testing.T) {
+	w, fw := testWindow(t, WindowOptions{})
+	red := image.NewNRGBA(image.Rect(0, 0, 400, 200))
+	for x := range 200 {
+		for y := range 200 {
+			red.Set(x, y, color.NRGBA{R: 255, A: 255})
+		}
+	}
+	var page bytes.Buffer
+	if err := png.Encode(&page, red); err != nil {
+		t.Fatal(err)
+	}
+	onMain(func() { fw.CaptureCallback = func(reply func([]byte, error)) { reply(page.Bytes(), nil) } })
+
+	for _, c := range []struct {
+		o    CaptureOptions
+		as   string
+		size image.Point
+	}{
+		{CaptureOptions{}, "png", image.Pt(400, 200)},
+		{CaptureOptions{Width: 100}, "png", image.Pt(100, 50)},
+		{CaptureOptions{Quality: 90}, "jpeg", image.Pt(400, 200)},
+		{CaptureOptions{Width: 100, Quality: 900}, "jpeg", image.Pt(100, 50)},
+	} {
+		data, err := w.CapturePageAs(c.o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, as, err := image.Decode(bytes.NewReader(data))
+		if err != nil || as != c.as || img.Bounds().Size() != c.size {
+			t.Errorf("%+v gave a %s of %v (%v), want a %s of %v", c.o, as, img, err, c.as, c.size)
+			continue
+		}
+		r, _, _, _ := img.At(c.size.X/4, c.size.Y/2).RGBA()
+		_, g, _, a := img.At(c.size.X*3/4, c.size.Y/2).RGBA()
+		if r>>8 < 240 || as == "jpeg" && g>>8 < 240 || as == "png" && a != 0 {
+			t.Errorf("%+v: red %d, and right of it green %d and alpha %d", c.o, r>>8, g>>8, a>>8)
+		}
+	}
+	want := errors.New("capture failed")
+	onMain(func() { fw.CaptureCallback = func(reply func([]byte, error)) { reply(nil, want) } })
+	if data, err := w.CapturePageAs(CaptureOptions{Width: 10}); data != nil || !errors.Is(err, want) {
+		t.Errorf("a failed one is %q, %v", data, err)
 	}
 }

@@ -2103,6 +2103,11 @@ func (w *Window) CapturePage() ([]byte, error) {
 	if w.content {
 		return w.captureContent()
 	}
+	return w.snapshot(platform.Window.CapturePage)
+}
+
+// snapshot waits for a screenshot the backend takes of the page.
+func (w *Window) snapshot(take func(n platform.Window, cb func([]byte, error))) ([]byte, error) {
 	type result struct {
 		png []byte
 		err error
@@ -2118,7 +2123,7 @@ func (w *Window) CapturePage() ([]byte, error) {
 			return
 		}
 		off = w.onClosed.add(func() { deliver(ch, result{err: errDestroyed}) }, false)
-		n.CapturePage(func(png []byte, err error) { deliver(ch, result{png, err}) })
+		take(n, func(png []byte, err error) { deliver(ch, result{png, err}) })
 	})
 	if !ran {
 		return nil, errDestroyed
