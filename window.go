@@ -105,6 +105,23 @@ type WindowOptions struct {
 	// Hidden creates the window without showing it. Call Show, typically
 	// from OnReadyToShow, to avoid a blank window while the page loads.
 	Hidden bool
+	// Unseen makes a window that nobody sees, whose page draws all the same:
+	// to take a picture of a page (CapturePage), or to see how it does,
+	// without showing it. A page draws nothing, and gets no animation frame,
+	// while its window is hidden. An unseen one is in place instead, wholly
+	// clear from before it is, behind all others, and lets the mouse through:
+	//
+	//	win := mygo.NewWindow(mygo.WindowOptions{Unseen: true, Width: 1280, Height: 800, URL: url})
+	//	defer win.Destroy()
+	//
+	// It never activates the app nor takes the keyboard, is on every Space
+	// and in no list of windows, has no frame, so that Width and Height are
+	// the page's, and its page is not throttled
+	// (PageOptions.BackgroundThrottling). Show, ShowInactive and SetOpacity
+	// leave it as it is. The page still draws only as the display does: not
+	// while it sleeps. This is for macOS. Elsewhere the window stays hidden,
+	// and its page may draw nothing.
+	Unseen bool
 	// ConsumeActivationClick consumes the click that makes a non-key
 	// window key, without sending the press to its content (macOS,
 	// Windows). It applies to the page, native UI and embedded WebViews;
@@ -470,6 +487,7 @@ type Window struct {
 	// untrusted is PageOptions.Untrusted; origin is the origin of its
 	// current page. Main thread only.
 	untrusted bool
+	unseen    bool // WindowOptions.Unseen
 	origin    string
 	// html is the document LoadHTML loaded, while it is the page's or
 	// about to be. Main thread only.
@@ -706,12 +724,16 @@ func updateBackgrounds() {
 }
 
 func newWindow(opts WindowOptions, bg, tint *background, native uintptr, flyout *flyoutOptions) *Window {
+	if opts.Unseen {
+		opts.Frameless, opts.DisableFocus, opts.DisableShadow, opts.IgnoreMouseEvents, opts.SkipTaskbar = true, true, true, true, true
+		opts.Page.BackgroundThrottling = ThrottlingOff
+	}
 	windows.Lock()
 	windows.nextID++
 	id := windows.nextID
 	windows.Unlock()
 
-	w := &Window{id: id, parent: opts.Parent, trustedOrigins: opts.Page.TrustedOrigins, untrusted: opts.Page.Untrusted, secret: randomText(), stateKey: opts.StateKey, background: bg, vibrancyTint: tint, content: opts.Content != nil, panel: opts.Panel && flyout == nil, active: true, cornerRadius: opts.CornerRadius, transparent: opts.Transparent, frameless: opts.Frameless}
+	w := &Window{id: id, parent: opts.Parent, trustedOrigins: opts.Page.TrustedOrigins, untrusted: opts.Page.Untrusted, secret: randomText(), stateKey: opts.StateKey, background: bg, vibrancyTint: tint, content: opts.Content != nil, panel: opts.Panel && flyout == nil, active: true, cornerRadius: opts.CornerRadius, transparent: opts.Transparent, frameless: opts.Frameless, unseen: opts.Unseen}
 	w.pg = &Page{w}
 	if flyout != nil {
 		w.fit = flyout.fit
@@ -793,6 +815,10 @@ func newWindow(opts WindowOptions, bg, tint *background, native uintptr, flyout 
 		w.loadPage(opts.Page.SessionState, opts.URL)
 	}
 	switch {
+	case opts.Unseen:
+		// Behind all windows is where it first shows. ShowInactive would put
+		// it in front of the app's first.
+		nw.Blur()
 	case opts.Hidden:
 	case w.content:
 		// The window of native UI shows, and its view runs for the first
@@ -880,6 +906,9 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 	if p.Opacity <= 0 || p.Opacity > 1 {
 		p.Opacity = 1
 	}
+	if o.Unseen {
+		p.Unseen, p.Opacity = true, 0
+	}
 	if p.Zoom <= 0 {
 		p.Zoom = 1
 	}
@@ -943,6 +972,23 @@ func Windows() []*Window {
 	windows.Lock()
 	defer windows.Unlock()
 	return append([]*Window(nil), windows.list...)
+}
+
+// onlyUnseen reports whether the windows in place are all ones nobody sees
+// (WindowOptions.Unseen), which the system counts as visible. Main thread
+// only.
+func onlyUnseen() bool {
+	some := false
+	for _, w := range Windows() {
+		if w.native == nil || !w.native.IsVisible() {
+			continue
+		}
+		if !w.unseen {
+			return false
+		}
+		some = true
+	}
+	return some
 }
 
 // FocusedWindow returns the focused window of this application, or nil.
@@ -1099,6 +1145,9 @@ func (w *Window) destroy() {
 func (w *Window) Show() { onMain(w.show) }
 
 func (w *Window) show() {
+	if w.unseen {
+		return
+	}
 	if backgroundShow {
 		w.showInactive()
 		return
@@ -1123,6 +1172,9 @@ func (w *Window) show() {
 func (w *Window) ShowInactive() { onMain(w.showInactive) }
 
 func (w *Window) showInactive() {
+	if w.unseen {
+		return
+	}
 	w.showLater = false
 	if w.native == nil {
 		return
@@ -1485,6 +1537,9 @@ func (w *Window) SetBackgroundColor(color string) error {
 
 // SetOpacity sets the window opacity between 0 and 1.
 func (w *Window) SetOpacity(v float64) {
+	if w.unseen {
+		return
+	}
 	w.do(func(n platform.Window) { n.SetOpacity(min(max(v, 0), 1)) })
 }
 

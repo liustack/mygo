@@ -339,6 +339,11 @@ func (w *window) create() {
 			behavior = collectionFullScreenAuxiliary | collectionTransient
 		}
 	}
+	if o.Unseen {
+		// On whatever Space is shown, where it draws, and in none of the
+		// system's ways to see or reach windows.
+		behavior = collectionCanJoinAllSpaces | collectionFullScreenAuxiliary | collectionIgnoresCycle | collectionTransient
+	}
 	send(w.win, "setCollectionBehavior:", uintptr(behavior))
 	// A child window takes its parent's level when that is higher.
 	w.onTop = o.AlwaysOnTop

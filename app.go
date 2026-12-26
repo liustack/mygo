@@ -813,6 +813,7 @@ func (appHandler) Terminating() {
 	App.finish()
 }
 func (appHandler) Activated(visible bool) {
+	visible = visible && !onlyUnseen()
 	fire1(&App.onActivate, visible)
 }
 func (appHandler) DidBecomeActive() {

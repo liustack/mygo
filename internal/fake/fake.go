@@ -1039,6 +1039,9 @@ func (w *Window) Focus() {
 func (w *Window) Blur() {
 	w.mu.Lock()
 	w.focused = false
+	if w.Opts != nil && w.Opts.Unseen {
+		w.visible = true // as orderBack: puts it in place on macOS
+	}
 	w.mu.Unlock()
 	w.H.Blurred()
 }

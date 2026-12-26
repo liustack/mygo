@@ -515,8 +515,12 @@ type WindowOptions struct {
 	// corners are drawn by the system at it.
 	CornerRadius int
 	Opacity      float64
-	Parent       Window
-	Modal        bool
+	// Unseen is a window nobody sees, whose page draws all the same
+	// (mygo.WindowOptions.Unseen): the core makes it at no opacity, and then
+	// puts it behind the others with Blur.
+	Unseen bool
+	Parent Window
+	Modal  bool
 	// Flyout makes the window a flyout of its Parent, placed next to an
 	// anchor (Window.PlaceFlyout), at Width and Height: borderless,
 	// transparent, out of the taskbar, with Focusable telling whether it
