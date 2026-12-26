@@ -550,6 +550,10 @@ type WindowOptions struct {
 	// (mygo.PageOptions.BackgroundThrottling): its timers unthrottled, its
 	// process at the priority of a visible one.
 	NoBackgroundThrottling bool
+	// Untrusted is a page that is someone else's (mygo.PageOptions.Untrusted):
+	// the backend turns off what reaches other computers past the page's
+	// Content Security Policy, and opens no dialog of the page's.
+	Untrusted bool
 	// Autoplay lets the page play audible media without a user gesture
 	// (mygo.PageOptions.Autoplay).
 	Autoplay bool

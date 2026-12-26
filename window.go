@@ -859,6 +859,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		// asked for Safari's behavior.
 		TabFocusesLinks:        !po.SafariTabFocus,
 		NoBackgroundThrottling: po.BackgroundThrottling == ThrottlingOff,
+		Untrusted:              po.Untrusted,
 		Autoplay:               po.Autoplay == AutoplayAllow,
 		HighRefreshRate:        po.HighRefreshRate,
 		SwipeNavigation:        po.SwipeNavigation,

@@ -170,6 +170,35 @@ func TestUntrustedDefaults(t *testing.T) {
 	}
 }
 
+// What an untrusted page does not have is taken from it, and from its
+// iframes, before the scripts of the app and of the page run, and its web
+// view is told whose it is. Other pages keep it all.
+func TestUntrustedHasNoWebRTCNorDialogs(t *testing.T) {
+	_, _, fv := untrustedWebView(t)
+	_, trusted := testWindow(t, WindowOptions{Page: PageOptions{PreloadScript: "preloaded()"}})
+	_, untrusted := testWindow(t, WindowOptions{Page: PageOptions{Untrusted: true, PreloadScript: "preloaded()"}})
+	at := func(fw *fake.Window, src string) int {
+		return slices.IndexFunc(fw.Opts.UserScripts, func(s platform.UserScript) bool { return strings.Contains(s.Source, src) })
+	}
+	for name, fw := range map[string]*fake.Window{"web view": fv.Window, "window": untrusted} {
+		i := at(fw, "RTC[A-Z]")
+		if !fw.Opts.Untrusted || i < 0 || !fw.Opts.UserScripts[i].AllFrames {
+			t.Errorf("the untrusted page of a %s: told %v, script %d in %+v", name, fw.Opts.Untrusted, i, fw.Opts.UserScripts)
+		}
+		for _, taken := range []string{`none("alert")`, `none("confirm", false)`, `none("prompt", null)`, `none("print")`} {
+			if i >= 0 && !strings.Contains(fw.Opts.UserScripts[i].Source, taken) {
+				t.Errorf("an untrusted page keeps what %s takes", taken)
+			}
+		}
+	}
+	if i, own := at(untrusted, "RTC[A-Z]"), at(untrusted, "preloaded()"); i > own {
+		t.Errorf("the preload script, at %d, runs before what is taken, at %d", own, i)
+	}
+	if trusted.Opts.Untrusted || at(trusted, "RTC[A-Z]") >= 0 {
+		t.Error("a page of the app's lost what untrusted ones do")
+	}
+}
+
 // The handlers of custom schemes tell which page asks, and untrusted
 // pages get no CORS headers for other origins.
 func TestUntrustedSchemeRequests(t *testing.T) {

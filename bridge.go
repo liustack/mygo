@@ -104,6 +104,9 @@ func (w *Window) pageScripts() []platform.UserScript {
 		bindTitleBarControls()
 	}
 	scripts := []platform.UserScript{{Source: w.bridgeScript()}, {Source: preferencesScript()}}
+	if w.untrusted {
+		scripts = append(scripts, platform.UserScript{Source: untrustedScript, AllFrames: true})
+	}
 	if w.consoleHooked {
 		scripts = append(scripts, platform.UserScript{Source: consoleScript(w)})
 	}
@@ -112,6 +115,22 @@ func (w *Window) pageScripts() []platform.UserScript {
 	}
 	return scripts
 }
+
+// untrustedScript takes from an untrusted page, and from its iframes, what
+// PageOptions.Untrusted says it does not have. It runs before any script of
+// the page's, in every frame as it starts, so none is left to take it from.
+const untrustedScript = `(() => {
+  for (const name of Object.getOwnPropertyNames(window)) {
+    if (!/^(webkit)?RTC[A-Z]/.test(name)) continue;
+    try { delete window[name]; } catch {}
+    if (name in window) try { Object.defineProperty(window, name, { value: undefined }); } catch {}
+  }
+  const none = (name, result) => Object.defineProperty(window, name, { value: { [name]() { return result; } }[name], writable: true, configurable: true });
+  none("alert");
+  none("confirm", false);
+  none("prompt", null);
+  none("print");
+})();`
 
 // localeEvent returns the message of LocaleEvent for locale.
 func localeEvent(locale string) (message, error) {

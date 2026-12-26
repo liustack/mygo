@@ -508,7 +508,16 @@ type PageOptions struct {
 	//   - gets no permission, opens no window, downloads nothing and
 	//     navigates to no other origin than its page's, unless
 	//     SetPermissionHandler, SetWindowOpenHandler, OnWillDownload or
-	//     OnWillNavigate decide.
+	//     OnWillNavigate decide;
+	//   - shows no dialog of the system's: alert() and print() do nothing,
+	//     confirm() is false and prompt() null, in its iframes too, and a
+	//     file input chooses nothing unless OnFileChooser decides (macOS;
+	//     elsewhere the user's click on one opens the system's chooser);
+	//   - has no WebRTC, which reaches other computers whatever the page's
+	//     Content Security Policy and ContentRules say: RTCPeerConnection
+	//     and what goes with it are not there, in its iframes either, and
+	//     macOS turns it off in WebKit too. On macOS a link connects to
+	//     nothing before the navigation is let go.
 	//
 	// Its requests to custom schemes reach their handlers, which tell it
 	// with CallerPage(r.Context()), but it cannot read the responses of

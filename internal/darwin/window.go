@@ -620,6 +620,9 @@ func (w *window) createWebView(content NSRect) {
 		}
 		prefs, shared = setHighRefreshRate(cfg, prefs, o.HighRefreshRate, shared)
 	}
+	if o.Untrusted {
+		prefs, shared = keepIn(cfg, prefs, shared)
+	}
 	// Picture in picture, which WKWebView keeps to Safari: the button of
 	// videos' controls, their context menu's item and
 	// requestPictureInPicture().
@@ -758,6 +761,33 @@ func setBackgroundThrottling(cfg, prefs id, throttle, shared bool) (id, bool) {
 			release(prefs) // the configuration keeps it
 		}
 		send(prefs, p.set, v)
+	}
+	return prefs, shared
+}
+
+// keepIn turns off, in prefs, the preferences of cfg, what lets an untrusted
+// page (PageOptions.Untrusted) reach other computers past its Content
+// Security Policy and the app's decision on a navigation: WebRTC, and
+// WebKit's connecting to the host of a link as it is clicked. The
+// preferences of a configuration window.open() hands over (shared) are the
+// opener's, which keeps its own.
+func keepIn(cfg, prefs id, shared bool) (id, bool) {
+	link, get, set := findWebKitFeature(prefs, spiLinkPreconnect)
+	peer := respondsTo(prefs, spiSetPeerConnectionEnabled)
+	if !peer && link == 0 {
+		return prefs, shared
+	}
+	if shared && respondsTo(prefs, "copyWithZone:") {
+		shared = false
+		prefs = send(prefs, "copy")
+		send(cfg, "setPreferences:", uintptr(prefs))
+		release(prefs) // the configuration keeps it
+	}
+	if peer {
+		send(prefs, spiSetPeerConnectionEnabled, 0)
+	}
+	if link != 0 && sendBool(prefs, get, uintptr(link)) {
+		send(prefs, set, 0, uintptr(link))
 	}
 	return prefs, shared
 }
@@ -3514,14 +3544,26 @@ func registerWindowClasses() {
 			}),
 			method("webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:", func(self id, _ objc.SEL, web, message, frame id, handler uintptr) {
 				w := b().windowFor(self)
+				if w != nil && w.opts.Untrusted {
+					callBlock(handler)
+					return
+				}
 				jsAlert(w, goString(message), handler)
 			}),
 			method("webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:", func(self id, _ objc.SEL, web, message, frame id, handler uintptr) {
 				w := b().windowFor(self)
+				if w != nil && w.opts.Untrusted {
+					callBlock(handler, 0)
+					return
+				}
 				jsConfirm(w, goString(message), handler)
 			}),
 			method("webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:", func(self id, _ objc.SEL, web, prompt, defaultText, frame id, handler uintptr) {
 				w := b().windowFor(self)
+				if w != nil && w.opts.Untrusted {
+					callBlock(handler, 0)
+					return
+				}
 				jsPrompt(w, goString(prompt), goString(defaultText), handler)
 			}),
 			method("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:", func(self id, _ objc.SEL, web, params, frame id, handler uintptr) {
@@ -3532,6 +3574,10 @@ func registerWindowClasses() {
 				}
 				if w.h.HandlesFileChooser() && handleFileChooser != nil {
 					handleFileChooser(w, params, handler)
+					return
+				}
+				if w.opts.Untrusted {
+					callBlock(handler, 0)
 					return
 				}
 				jsFileInput(w, params, handler)

@@ -123,6 +123,8 @@ mediaURL := "http://" + ln.Addr().String() + "/" // <video src="{mediaURL}clip.m
 - 它对绑定方法和 `window.mygo.window` 的调用会被拒绝，它的拖动区域也不起作用。页面发布的消息超过 4 KiB 时，MyGo 会在解码前丢弃；其余的都在主线程上应答，不会为每条消息开一个 goroutine。
 - `Broadcast` 不会到达它，对包含它的 Web 视图所在的窗口调用 `Emit`，也到不了它。用 `EmitPage` 向它发送。
 - 没有 `SetPermissionHandler`，它就没有权限；没有 `SetWindowOpenHandler`，它打不开窗口，也打不开浏览器；没有 `OnWillDownload` 监听器，它什么也下载不了；没有 `OnWillNavigate` 监听器，除了自身页面的源，它去不了任何其他源。
+- 它不会弹出任何系统对话框，它的 iframe 也一样：`alert()` 和 `print()` 什么也不做，`confirm()` 返回 false，`prompt()` 返回 null；在 macOS 上，没有 `OnFileChooser` 监听器，文件输入框什么也选不了。
+- 它没有 WebRTC：不管页面的内容安全策略和[内容规则](windows.md#阻止内容)怎么写，WebRTC 都能连到别的计算机。在 macOS 上，点击链接后，导航获准之前不会连接任何主机。
 
 它仍能像任何页面一样读取自己的协议，它的请求会到达处理器，处理器用 `mygo.CallerPage(r.Context())` 判断是哪个页面在请求。插件的 UI 就是这样与应用通信，应用则用 `EmitPage` 作答：
 

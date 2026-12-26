@@ -229,6 +229,13 @@ app's decides.
   nor the browser without `SetWindowOpenHandler`, downloads nothing
   without `OnWillDownload` listeners, and goes to no other origin than
   its page's without `OnWillNavigate` listeners.
+- It shows no dialog of the system's, in its iframes either: `alert()` and
+  `print()` do nothing, `confirm()` is false and `prompt()` null, and on
+  macOS a file input chooses nothing without `OnFileChooser` listeners.
+- It has no WebRTC, which reaches other computers whatever the page's
+  Content Security Policy and its [content rules](windows.md#blocking-content)
+  say, and on macOS a clicked link connects to nothing before the navigation
+  is let go.
 
 It still reads its own scheme, as any page does, and its requests reach
 the handler, which tells which page asks with `mygo.CallerPage(r.Context())`.

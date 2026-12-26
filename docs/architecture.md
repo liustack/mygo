@@ -1903,7 +1903,11 @@ leaves it out of `Broadcast` and of `Emit` to the window its web view is
 in, and refuses what other pages get by default without a handler:
 permissions (through `isTrusted`), new windows and the browser, downloads,
 and main-frame navigations the page starts to another origin than its
-committed page's (`Window.origin`). `serveScheme` puts the asking page in
+committed page's (`Window.origin`). `untrustedScript` takes WebRTC and the
+dialogs from the page and its iframes before their scripts run; the darwin
+backend turns WebRTC and WebKit's `LinkPreconnect` off in the preferences
+(`keepIn`) and answers the UI delegate's panels itself, as neither a
+Content Security Policy nor content rules stop those two. `serveScheme` puts the asking page in
 the request's context, under the keys of `CallerWindow` and `CallerPage`,
 so a scheme's handler knows which page sent a request (`downloadScheme`
 does for a download): that's the channel of untrusted pages to the app.
