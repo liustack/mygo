@@ -1841,6 +1841,20 @@ func (w *Window) SetAutoHideMenuBar(v bool) {
 // Linux and HWND on Windows.
 func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }
 
+// ForwardEvent hands event, a native event of the window's, to its content
+// as though it happened over the content rather than over the native view
+// (ui.NativeView) under the pointer, which AppKit gives it to: on macOS an
+// NSEvent* of a scroll or a pinch, as a local event monitor of the app's
+// finds one over such a view. It reports whether the content got it: false
+// for other events, for a window without native UI and on other platforms.
+// Call it on the main thread, as from the monitor.
+func (w *Window) ForwardEvent(event uintptr) bool {
+	return get(w, func(n platform.Window) bool {
+		f, ok := n.(platform.EventForwarder)
+		return ok && f.ForwardEvent(event)
+	})
+}
+
 // LoadURL navigates the page to url. A URL without a scheme, such as "/" or
 // "/settings?tab=1", is a page of the app's frontend: the dev server at
 // devUrl during `mygo dev`, the frontend built into the app otherwise (see

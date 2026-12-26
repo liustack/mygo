@@ -1048,6 +1048,14 @@ func scrollWheel(s *surface, ev id) {
 	}
 }
 
+// magnify tells the content of a pinch.
+func magnify(s *surface, ev id) {
+	// magnification is how much the pinch grew the content since its last
+	// event, as a fraction of its size then.
+	x, y := s.location(ev)
+	s.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: x, Y: y, Scale: 1 + msgFloat(ev, sel("magnification")), Mods: eventMods(ev)})
+}
+
 func eventMods(ev id) platform.Modifiers {
 	flags := uint(send(ev, "modifierFlags"))
 	var m platform.Modifiers
@@ -1658,10 +1666,7 @@ func registerSurfaceClass() {
 			if s == nil {
 				return
 			}
-			// magnification is how much the pinch grew the content since
-			// its last event, as a fraction of its size then.
-			x, y := s.location(ev)
-			s.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: x, Y: y, Scale: 1 + msgFloat(ev, sel("magnification")), Mods: eventMods(ev)})
+			magnify(s, ev)
 		}),
 		method("swipeWithEvent:", func(self id, _ objc.SEL, ev id) {
 			s := b().surfaceOf(self)
