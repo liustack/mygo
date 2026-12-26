@@ -422,18 +422,23 @@ func (w *webViews) place() {
 			}
 		}
 		b := e.contentBox(we.id)
-		clip := e.clipOf(we.id).Intersect(b)
-		if b.Empty() || clip.Empty() {
-			continue
-		}
 		// In a posed element, as a panel scaled by half, the page shows
 		// where the poses move and scale its box, laid out at its own
 		// size: a picture of it, as the platform shows it.
 		lw, lh := b.W, b.H
 		posed := func(r Rect) Rect { return r }
+		clip := e.clipOf(we.id).Intersect(b)
 		if lb, sb := e.absRect(we.id), e.shownBox(we.id); lb != sb && lb.W > 0 && lb.H > 0 {
 			sx, sy := sb.W/lb.W, sb.H/lb.H
 			posed = func(r Rect) Rect { return Rect{sb.X + (r.X-lb.X)*sx, sb.Y + (r.Y-lb.Y)*sy, r.W * sx, r.H * sy} }
+			// The clips around it cut it where they show, which a pose
+			// may slide it into from out of them, as a page sliding in
+			// from beside the window: back where the layout put it.
+			c := e.shownClipOf(we.id).Intersect(posed(b))
+			clip = Rect{lb.X + (c.X-sb.X)/sx, lb.Y + (c.Y-sb.Y)/sy, c.W / sx, c.H / sy}
+		}
+		if b.Empty() || clip.Empty() {
+			continue
 		}
 		covers := e.covers(we.id, clip)
 		for i, c := range covers {

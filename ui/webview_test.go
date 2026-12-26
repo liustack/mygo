@@ -435,6 +435,42 @@ func TestWebViewScaled(t *testing.T) {
 	}
 }
 
+// TestWebViewSlidIn shows a web view whose box the layout puts out of the
+// window, on the second of two pages a pose slides in, where the pose
+// shows it; and none of it as the pose slides it out again.
+func TestWebViewSlidIn(t *testing.T) {
+	page := newTestWebView()
+	x := NewSignal(float32(0))
+	tt := NewTester(func() {
+		Row().Style(style.Width(800), style.Height(300), LivePose(func() style.Transform { return style.Transform{X: x.Get()} })).Children(func() {
+			Box().Style(style.Width(400), style.Height(300))
+			Box().Style(style.Width(400), style.Height(300), style.Padding(20)).Children(func() {
+				WebView(page).Style(style.Grow(1))
+			})
+		})
+	}, 400, 300)
+	if p, ok := webPlaced(tt, page); ok {
+		t.Fatalf("out of the window, placed %+v", p)
+	}
+	x.Set(-400)
+	tt.Frame()
+	p, ok := webPlaced(tt, page)
+	if !ok || p.Frame != (platform.RectF{X: 20, Y: 20, W: 360, H: 260}) || p.Clip != p.Frame {
+		t.Fatalf("slid in, placed %+v, %v", p, ok)
+	}
+	x.Set(-200)
+	tt.Frame()
+	p, ok = webPlaced(tt, page)
+	if !ok || p.Frame != (platform.RectF{X: 220, Y: 20, W: 360, H: 260}) || p.Clip != (platform.RectF{X: 220, Y: 20, W: 180, H: 260}) {
+		t.Errorf("halfway, placed %+v, %v", p, ok)
+	}
+	x.Set(0)
+	tt.Frame()
+	if p, ok := webPlaced(tt, page); ok {
+		t.Errorf("slid out, placed %+v", p)
+	}
+}
+
 // A press the view of the platform leaves to the content, which gets it as
 // any other, clicks the element showing the view; its keys go to the
 // handlers around it.

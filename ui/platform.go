@@ -53,6 +53,22 @@ func (e *engine) clipOf(id nodeID) Rect {
 	return clip
 }
 
+// shownClipOf returns the part of the window that id's clipping ancestors
+// leave it, where their poses show them, as clipOf does where the layout
+// puts them.
+func (e *engine) shownClipOf(id nodeID) Rect {
+	clip := Rect{0, 0, e.width, e.height}
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		if e.n(p).kind == kindGroup {
+			continue
+		}
+		if st := e.style(p); st.clips() {
+			clip = clip.Intersect(e.posedRect(p, st.clipTo(e.absRect(p))))
+		}
+	}
+	return clip
+}
+
 // contentBox returns id's box in the window less its border and padding.
 func (e *engine) contentBox(id nodeID) Rect {
 	r := e.absRect(id)
