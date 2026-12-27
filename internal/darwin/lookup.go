@@ -1,3 +1,5 @@
+//go:build darwin && !ios
+
 package darwin
 
 // LookUp shows the system's definition of s by the text it is in, as the Look
