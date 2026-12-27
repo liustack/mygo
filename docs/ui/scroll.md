@@ -373,8 +373,9 @@ away. Both draw in the theme's `Surface` and `TextMuted` colors.
 ## Custom scroll handling
 
 An element that scrolls its own content — such as a terminal, code editor
-or pannable chart — can intercept wheel and touchpad input before
-ancestor scroll containers with `Element.OnScroll`:
+or pannable chart — can intercept wheel and touchpad input, and a finger
+panning on a touchscreen, before ancestor scroll containers with
+`Element.OnScroll`:
 
 ```go
 ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
@@ -386,6 +387,10 @@ ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
 
 `ui.ScrollEvent` carries `X`, `Y` (element-relative pointer coordinates),
 `DX`, `DY`, `Precise`, `Momentum`, `Phase`, and `Mods`.
+
+An element that has `OnPointer` too follows a finger rather than scroll
+under it, unless it takes text input: `Element.DragWhere` says where it
+does (see [Touchscreens](input.md#touchscreens)).
 
 ### Following the fingers
 

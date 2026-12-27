@@ -185,14 +185,16 @@ func (w *scaleWatch) note(paint uint64, k float32, at [2]float32) (first bool) {
 // at once.
 func (e *engine) watches(id nodeID) *scaleWatches {
 	x := e.x(id)
-	if x.scales == nil {
-		x.scales = &scaleWatches{}
-		x.scales.text.rest, x.scales.text.calm = true, true
+	w := x.more.scales
+	if w == nil {
+		w = &scaleWatches{}
+		w.text.rest, w.text.calm = true, true
 		if e.n(id).painted {
-			x.scales.text.last, x.scales.layer.last = 1, 1
+			w.text.last, w.layer.last = 1, 1
 		}
+		x.moreOf().scales = w
 	}
-	return x.scales
+	return w
 }
 
 // rasterScale returns at how much the window's scale what id paints k
@@ -299,7 +301,7 @@ func (p *Painter) glyphSpaceAt(x, y, size float32) glyphSpace {
 	}
 	k := p.poseScale(m, x*p.scale, y*p.scale)
 	id := p.id
-	if unscaled(k) && (id == 0 || p.e.ext[id] == nil || p.e.ext[id].scales == nil) {
+	if unscaled(k) && (id == 0 || p.e.ext[id] == nil || p.e.ext[id].more.scales == nil) {
 		return gs // turned or moved, as ever: nothing to watch
 	}
 	var w *scaleWatch
@@ -397,7 +399,7 @@ func (p *Painter) enterPath(b Rect) (in, out pathSpace) {
 		return out, out
 	}
 	k := p.poseScale(m, (b.X+b.W/2)*p.scale, (b.Y+b.H/2)*p.scale)
-	watched := p.id != 0 && !p.copying && p.e.ext[p.id] != nil && p.e.ext[p.id].scales != nil
+	watched := p.id != 0 && !p.copying && p.e.ext[p.id] != nil && p.e.ext[p.id].more.scales != nil
 	if unscaled(k) && !watched {
 		return out, out // turned or moved, as ever: nothing to watch
 	}
@@ -485,7 +487,7 @@ func (p *Painter) layerScale(id nodeID, box Rect, side float32) (q float32, stil
 	}
 	s := p.scale
 	k := p.poseScale(m, (box.X+box.W/2)*s, (box.Y+box.H/2)*s)
-	if unscaled(k) && (p.e.ext[id] == nil || p.e.ext[id].scales == nil) {
+	if unscaled(k) && (p.e.ext[id] == nil || p.e.ext[id].more.scales == nil) {
 		return 1, false
 	}
 	var w *scaleWatch

@@ -213,7 +213,7 @@ ui.ScrollView().PullToRefresh(refreshing, func() {
 
 ## 自定义滚动处理
 
-自己滚动内容的元素，如终端、代码编辑器或可平移的图表，可以用 `Element.OnScroll` 在外层滚动容器之前截获滚轮和触控板输入：
+自己滚动内容的元素，如终端、代码编辑器或可平移的图表，可以用 `Element.OnScroll` 在外层滚动容器之前截获滚轮和触控板输入，以及触摸屏上手指的滑动：
 
 ```go
 ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
@@ -224,6 +224,8 @@ ui.Box().Style(s.Grow(1)).OnScroll(func(ev ui.ScrollEvent) bool {
 ```
 
 `ui.ScrollEvent` 带有 `X`、`Y`（相对于元素的指针坐标）、`DX`、`DY`、`Precise`、`Momentum` 和 `Mods`。
+
+同时带有 `OnPointer` 的元素会跟随手指，而不是在手指下滚动，除非它接受文本输入：`Element.DragWhere` 说明它在哪里跟随手指（见[触摸屏](input.md#触摸屏)）。
 
 对于放在 `ScrollView` 中的自定义虚拟化控件（如全高的编辑器），`Element.Placer` 与 `Element.Shown()` 配合使用，可在外层滚动视图移动时只重新放置可见的部分。
 

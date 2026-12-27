@@ -53,12 +53,14 @@ func (e *engine) clipOf(id nodeID) Rect {
 	return clip
 }
 
-// shownClipOf returns the part of the window that id's clipping ancestors
-// leave it, where their poses show them, as clipOf does where the layout
-// puts them.
-func (e *engine) shownClipOf(id nodeID) Rect {
+// shownClip is clipOf as the poses of the ancestors show their boxes: what
+// cuts id's shownBox. Flying, id is only cut by the window.
+func (e *engine) shownClip(id nodeID) Rect {
 	clip := Rect{0, 0, e.width, e.height}
-	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+	for p := id; !e.n(p).lifted; {
+		if p = e.n(p).parent; p == 0 {
+			break
+		}
 		if e.n(p).kind == kindGroup {
 			continue
 		}
@@ -87,7 +89,7 @@ func (e *engine) takesPointer(id nodeID) bool {
 		return true
 	}
 	x := e.ext[id]
-	return x != nil && x.onScroll != nil
+	return x != nil && x.scroll.onScroll != nil
 }
 
 // paintsBefore reports whether a paints before b: the view before the

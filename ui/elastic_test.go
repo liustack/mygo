@@ -541,7 +541,7 @@ func TestElasticContentGrows(t *testing.T) {
 func TestElasticScrollbar(t *testing.T) {
 	p, _ := elasticPage(t, 1200)
 	_, id := p.tt.e.hitUnder(p.at)
-	for p.tt.e.ext[id] == nil || p.tt.e.ext[id].contentH <= 600 {
+	for p.tt.e.ext[id] == nil || p.tt.e.ext[id].scroll.contentH <= 600 {
 		id = p.tt.e.n(id).parent
 	}
 	thumb := func() Rect { return p.tt.e.barGeometry(id, p.tt.e.absRect(id)).v }

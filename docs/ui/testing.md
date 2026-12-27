@@ -248,7 +248,8 @@ for _, r := range tt.Remakes()[n:] {
 `tt.AccessByRole(role, name)` finds an element by its role and accessible
 name, as Testing Library's `getByRole` ("" for any name),
 `tt.AccessNamed(name)` by its name alone, and `tt.AccessAll()` lists every
-element in reading order, each a `ui.AccessInfo` with its role, name,
+element in reading order, each a `ui.AccessInfo` with its `ID` (the same
+from frame to frame) and `ParentID` (0 for a root), role, name,
 value, states (`Checked`, `Selected`, `Disabled`, `Expanded`, etc.),
 properties and, for a text field, its selection, formats and lines
 ([accessibility](accessibility.md#testing)).
@@ -282,7 +283,10 @@ if got := tt.Announcements(); !slices.Equal(got, []string{"Exported 12 photos"})
 
 `ui.NewTesterWith(view, w, h, opts)` makes a tester as `NewTester` does,
 with the settings of `ui.TesterOptions` from the first frame, which the
-view's first run sees: `Dark`, `ReduceMotion`, `Preferences`, and `Now`,
+view's first run sees: `Dark`, `ReduceMotion`, `Preferences`,
+`FontRendering` (on Linux, to test a desktop's Pango font rendering such
+as hinted metrics or subpixel antialiasing instead of GTK 4's automatic
+default), and `Now`,
 the time the virtual clock starts at, so that a drawing that reads the
 time draws the same pixels in every run:
 
@@ -292,6 +296,12 @@ tt := ui.NewTesterWith(view, 400, 300, ui.TesterOptions{
 	Now:  time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC),
 })
 ```
+
+Fonts are read from the process's environment the first time text draws.
+A test that changes `XDG_CONFIG_HOME`, `FONTCONFIG_FILE` or another font
+setting calls `golden.ResetTextFonts` after the change, before its first
+Tester, so that its images do not depend on the tests before it;
+`apptest.ResetTextFonts` does the same for an app's windows.
 
 ## Closing a tester
 

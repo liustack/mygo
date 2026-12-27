@@ -63,6 +63,12 @@ func (s scrollbar) Thumb() (start, length float32) {
 	return start, length
 }
 
+// onThumb reports whether pos, along the bar, is on the thumb.
+func (s scrollbar) onThumb(pos float32) bool {
+	start, length := s.Thumb()
+	return pos >= start && pos <= start+length
+}
+
 // OffsetAt returns the offset that brings the thumb's start to start.
 func (s scrollbar) OffsetAt(start float32) float32 {
 	pos, track := s.along()
@@ -185,7 +191,7 @@ func (ed *editor) stopBars() {
 // while they don't, and between as they go after the editor scrolled.
 func (ed *editor) barsAlpha(now time.Time, pr ui.Preferences) float32 {
 	switch {
-	case ed.scrollbar.active, ed.o.keepScrollbars, pr.AlwaysShowScrollbars:
+	case ed.scrollbar.active, ed.barsStay(pr):
 		return 1
 	case ed.barStyle.Show.WhileScrolling(pr):
 		return ed.barTime.Alpha(now, pr.ReduceMotion)

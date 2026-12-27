@@ -87,7 +87,7 @@ func TestMacScrollbarTrackPress(t *testing.T) {
 		t.Skip("AppKit's")
 	}
 	tt, id, bar := macBars(t, TesterOptions{Preferences: Preferences{AlwaysShowScrollbars: true}})
-	at := func() float32 { return tt.e.ext[id].scrollY }
+	at := func() float32 { return tt.e.ext[id].scroll.scrollY }
 	tt.Press(Point{190, 150}, 0)
 	if y := at(); y <= 0 || y >= 190 {
 		t.Errorf("a frame after the press the list is at %v, want on its way", y)

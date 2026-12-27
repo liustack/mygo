@@ -104,8 +104,8 @@ func (s *sideScroll) follow(e *engine, w float32, rtl bool) {
 		}
 		s.with[k] = el
 		k++
-		if x := e.x(id); x.scrollX != shift {
-			x.scrollX = shift
+		if x := e.x(id); x.scroll.scrollX != shift {
+			x.scrollOf().scrollX = shift
 			e.mark(id, dirtyPaint|dirtyAccess)
 		}
 	}

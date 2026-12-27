@@ -9,7 +9,8 @@ import (
 
 // Theme holds the colors and metrics of a window. Styles name its colors
 // through style.Palette, so that they follow the theme the window shows;
-// Resolve gives a color as the theme shows it.
+// Resolve gives a color as the theme shows it. Components can associate
+// their own values with derived themes using NewThemeKey.
 type Theme struct {
 	Dark bool
 	// HighContrast shows the colors style.HighContrast made as their
@@ -91,6 +92,14 @@ type Theme struct {
 	// Text and Background.
 	Inverse     style.Color
 	InverseText style.Color
+	// MenuHighlight fills the item highlighted in the menus drawn in the
+	// window, their submenus and the options of selects and comboboxes,
+	// and MenuHighlightText is text on it. Left zero, they are Accent and
+	// AccentText, as the system's menus highlight in its accent; a theme
+	// whose menus highlight as its rows hover sets them, as SurfaceHover
+	// and Text.
+	MenuHighlight     style.Color
+	MenuHighlightText style.Color
 	// Radius rounds the corners of the built-in controls in the theme: 6
 	// in LightTheme and DarkTheme, which their corners are made for, so
 	// that those rounder or squarer than a button's (a menu's 8, a
@@ -120,6 +129,10 @@ type Theme struct {
 
 	// followed is what WithPreferences changed, nil where it has not.
 	followed *followedTheme
+
+	// extensions is shared by derived themes. Only ThemeKey.With
+	// changes it, by copying, so Theme remains comparable.
+	extensions *themeExtensions
 }
 
 // followedTheme is a theme before and after following the desktop's
@@ -181,6 +194,16 @@ func (t *Theme) token(i int) style.Color {
 			return t.Resolve(t.InverseText)
 		}
 		return t.Resolve(t.Background)
+	case 21:
+		if t.MenuHighlight.IsSet() {
+			return t.MenuHighlight
+		}
+		return t.Accent
+	case 22:
+		if t.MenuHighlightText.IsSet() {
+			return t.MenuHighlightText
+		}
+		return t.AccentText
 	}
 	return style.Color{}
 }

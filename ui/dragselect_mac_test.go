@@ -34,7 +34,7 @@ func TestSelectingScrollsAsAppKits(t *testing.T) {
 			if ed, ok := tt.e.ext[id].widgetOf().(*textEdit); ok {
 				return ed.scrollY
 			}
-			return tt.e.x(id).scrollY
+			return tt.e.x(id).scroll.scrollY
 		}
 		r := tt.e.absRect(id)
 		t.Run(fmt.Sprintf("area %v", area), func(t *testing.T) {

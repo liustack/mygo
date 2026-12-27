@@ -3,6 +3,7 @@ package mobile
 import (
 	"time"
 
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -79,14 +80,13 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	ui.OnCleanup(func() { stop() })
 	ui.Watch(open.Get, func(o, _ bool) {
 		if o {
-			shown.Set(true)
-			// From below the window, up to the first detent.
 			stop()
-			stop = c.After(time.Millisecond, func() {
-				if open.Peek() {
-					detent.Set(0)
-				}
-			})
+			// Shown, it goes back up from where it is; otherwise it comes
+			// up once laid out below the window (AfterFrame below).
+			if shown.Peek() {
+				detent.Set(0)
+			}
+			shown.Set(true)
 		} else if shown.Peek() {
 			detent.Set(closed)
 			d.stop()
@@ -114,6 +114,13 @@ func Sheet(open *ui.Signal[bool], o SheetOptions, content func()) {
 	}
 	safe := c.SafeArea()
 	ui.Show(shown, func() {
+		// Laid out below the window, it comes up from there: set before
+		// then, it would show at its detent at once.
+		ui.AfterFrame(func() {
+			if open.Peek() && detent.Peek() == closed {
+				detent.Set(0)
+			}
+		})
 		ui.Overlay(func() {
 			var panel ui.Element
 			back := ui.Box().Style(style.Dynamic(func() style.Attr {
@@ -201,7 +208,7 @@ type Action struct {
 // ActionSheetOptions are what an ActionSheet says.
 type ActionSheetOptions struct {
 	Title, Message string
-	// Cancel is what its button of going back says, "Cancel" by default.
+	// Cancel is what its button of going back says, localized "Cancel" by default.
 	Cancel string
 }
 
@@ -210,8 +217,12 @@ type ActionSheetOptions struct {
 // sheet's list on Material, which scrolls where there are more than it has
 // the room for. Choosing one, or going back, sets open to false.
 func ActionSheet(open *ui.Signal[bool], o ActionSheetOptions, actions ...Action) {
-	if o.Cancel == "" {
-		o.Cancel = "Cancel"
+	c := ui.Current()
+	cancelLabel := func() string {
+		if o.Cancel != "" {
+			return o.Cancel
+		}
+		return l10n.In(c.Locale()).Cancel()
 	}
 	if Current() == Cupertino {
 		Sheet(open, SheetOptions{Detents: []float32{0.6}, NoGrabber: true, Background: style.Transparent, Label: o.Title}, func() {
@@ -221,7 +232,7 @@ func ActionSheet(open *ui.Signal[bool], o ActionSheetOptions, actions ...Action)
 				ui.Column().Style(style.Background(style.Palette.Surface), style.Radius(14), style.Overflow(style.Clip)).
 					Role(ui.RoleNone).OnClick(func() {}).Children(func() {
 					if o.Title != "" || o.Message != "" {
-						ui.Column().Style(style.Padding(14, 16), style.Align(style.Center), style.Gap(2)).Children(func() {
+						ui.Column().Style(style.Padding(14, 16), style.Align(style.Center), style.Gap(2), style.NoShrink(true)).Children(func() {
 							if o.Title != "" {
 								ui.Text(o.Title).Style(style.FontSize(13), style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted))
 							}
@@ -241,10 +252,10 @@ func ActionSheet(open *ui.Signal[bool], o ActionSheetOptions, actions ...Action)
 					})
 				})
 				cancel := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Height(57), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
-					style.Background(style.Palette.Surface), style.Radius(14), pressStyle()).Role(ui.RoleButton).Label(o.Cancel).
-					OnClick(func() { open.Set(false) })
+					style.Background(style.Palette.Surface), style.Radius(14), pressStyle()).Role(ui.RoleButton).Label(cancelLabel).
+					Focusable().OnClick(func() { open.Set(false) })
 				cancel.Children(func() {
-					ui.Text(o.Cancel).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Accent), style.FontSize(20))
+					ui.Text(cancelLabel).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.Accent), style.FontSize(20))
 				})
 			})
 		})
@@ -252,8 +263,15 @@ func ActionSheet(open *ui.Signal[bool], o ActionSheetOptions, actions ...Action)
 	}
 	Sheet(open, SheetOptions{Detents: []float32{0.5}, Label: o.Title}, func() {
 		ui.Column().Style(style.Grow(1)).Children(func() {
-			if o.Title != "" {
-				ui.Text(o.Title).Style(style.TextColor(style.Palette.TextMuted), style.Padding(12, 24))
+			if o.Title != "" || o.Message != "" {
+				ui.Column().Style(style.Padding(12, 24), style.Gap(4), style.NoShrink(true)).Children(func() {
+					if o.Title != "" {
+						ui.Text(o.Title).Style(style.TextColor(style.Palette.TextMuted))
+					}
+					if o.Message != "" {
+						ui.Text(o.Message).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+					}
+				})
 			}
 			ui.ScrollView().Style(style.Grow(1)).Children(func() {
 				for _, a := range actions {
@@ -276,7 +294,7 @@ func actionRow(a Action, open *ui.Signal[bool], height float32, centered bool) {
 	}
 	row := ui.Row().BaseStyle(style.Direction(style.Horizontal), style.Height(height), style.Align(style.Center), style.Justify(justify),
 		style.Padding(0, 24), pressStyle(), style.Disabled(style.Opacity(0.4))).
-		Role(ui.RoleButton).Label(a.Label).Disabled(a.Disabled).OnClick(func() {
+		Role(ui.RoleButton).Label(a.Label).Disabled(a.Disabled).Focusable().FocusRingOffset(insideRing).OnClick(func() {
 		open.Set(false)
 		if a.OnTap != nil {
 			a.OnTap()

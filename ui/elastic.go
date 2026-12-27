@@ -319,7 +319,7 @@ func (s *elastic) find(hit nodeID, axis int, d float32) nodeID {
 		if xe := e.ext[id]; xe == nil || e.n(id).kind == kindGroup {
 			continue
 		} else if virtualList(xe) != nil {
-			if _, ok := xe.virt.(wheeler); !ok || xe.appScroll {
+			if _, ok := xe.scroll.virt.(wheeler); !ok || xe.scroll.appScroll {
 				return 0
 			}
 		}
@@ -506,16 +506,17 @@ func (s *elastic) tick(now time.Time) bool {
 func (s *elastic) show(u *pull) {
 	e := s.e
 	xe := e.x(u.id)
-	if xe.overX == u.over[0] && xe.overY == u.over[1] {
+	if xe.scroll.overX == u.over[0] && xe.scroll.overY == u.over[1] {
 		return
 	}
-	if w, ok := xe.virt.(sideFollowed); ok && xe.overX != u.over[0] {
+	if w, ok := xe.scroll.virt.(sideFollowed); ok && xe.scroll.overX != u.over[0] {
 		w.sideWith(func(id nodeID) {
-			e.x(id).overX = u.over[0]
+			e.x(id).scrollOf().overX = u.over[0]
 			e.mark(id, dirtyPaint|dirtyAccess)
 		})
 	}
-	xe.overX, xe.overY = u.over[0], u.over[1]
+	sc := xe.scrollOf()
+	sc.overX, sc.overY = u.over[0], u.over[1]
 	e.moved++
 	e.flashBars(u.id)
 	e.mark(u.id, dirtyPaint|dirtyAccess)
@@ -557,7 +558,7 @@ func (s *elastic) along(id nodeID, axis int) bool {
 		if axis == 1 {
 			return true
 		}
-		sb, ok := xe.virt.(sideBar)
+		sb, ok := xe.scroll.virt.(sideBar)
 		if !ok {
 			return false
 		}
@@ -581,7 +582,7 @@ func (s *elastic) extent(id nodeID, axis int) (off, end float32) {
 	if vl := virtualList(xe); vl != nil {
 		at, content, view := vl.bar()
 		if axis == 0 {
-			at, content, view = xe.virt.(sideBar).barX()
+			at, content, view = xe.scroll.virt.(sideBar).barX()
 		}
 		return float32(at), float32(content - view)
 	}
@@ -589,9 +590,9 @@ func (s *elastic) extent(id nodeID, axis int) (off, end float32) {
 		return a.elasticExtent()
 	}
 	if axis == 0 {
-		return xe.scrollX, xe.contentW - n.w
+		return xe.scroll.scrollX, xe.scroll.contentW - n.w
 	}
-	return xe.scrollY, xe.contentH - n.h
+	return xe.scroll.scrollY, xe.scroll.contentH - n.h
 }
 
 // room is how far id can scroll along axis the way d goes.
@@ -601,7 +602,7 @@ func (s *elastic) room(id nodeID, axis int, d float32) float32 {
 	if d < 0 {
 		left = off
 	}
-	if w, ok := s.e.ext[id].virt.(wheeler); ok && axis == 1 {
+	if w, ok := s.e.ext[id].scroll.virt.(wheeler); ok && axis == 1 {
 		// A list knows its ends by the rows it shows, not by the heights
 		// of the others, which it estimates.
 		if _, y := w.notch(0, d); y == 0 {
@@ -619,7 +620,7 @@ func (s *elastic) stretches(id nodeID, axis int) bool {
 	if _, end := s.extent(id, axis); end > 0.5 {
 		return true
 	}
-	return xe.touch != nil && xe.touch.alwaysBounce && (axis == 1 || virtualList(xe) == nil)
+	return xe.more.touch != nil && xe.more.touch.alwaysBounce && (axis == 1 || virtualList(xe) == nil)
 }
 
 // content scrolls id's content by d along axis, and returns how far it
@@ -631,14 +632,14 @@ func (s *elastic) content(id nodeID, axis int, d float32) float32 {
 	e, xe := s.e, s.e.x(id)
 	if a, ok := xe.widget.(elasticArea); ok {
 		was, _ := a.elasticExtent()
-		fn := xe.onScroll
+		fn := xe.scroll.onScroll
 		e.handle(func() { fn(0, d) })
 		at, _ := a.elasticExtent()
 		return at - was
 	}
 	x0, y0 := e.wheelAt(id)
 	if virtualList(xe) != nil {
-		fn := xe.onScroll
+		fn := xe.scroll.onScroll
 		e.handle(func() {
 			if axis == 0 {
 				fn(d, 0)

@@ -34,7 +34,7 @@ func TestScrollbarsWhileScrolling(t *testing.T) {
 	}
 	tt.Press(Point{90, 75}, 0)
 	tt.Release(Point{90, 75})
-	if y := tt.e.ext[sc.node()].scrollY; y != 0 {
+	if y := tt.e.ext[sc.node()].scroll.scrollY; y != 0 {
 		t.Errorf("a press on a bar that does not show scrolled to %v", y)
 	}
 

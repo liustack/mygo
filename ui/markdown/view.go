@@ -101,9 +101,10 @@ type Options struct {
 	// one: a chat links `src/app.go:12` to the file it names.
 	CodeLink func(code string) (dest string, ok bool)
 	// Anchor, when set, is the anchor the view scrolls to, with or
-	// without its "#": the heading of that slug, as Slug makes it, or the
-	// block AnchorBlock finds, brought to the top of the scroll
-	// containers around the view, as a browser does. The view follows it, scrolling to it as
+	// without its "#": the block AnchorBlock finds, the heading of that
+	// slug, as Slug makes it, or an HTML anchor (<a id="…"> or
+	// <a name="…">), brought to the top of the scroll containers around
+	// the view, as a browser does. The view follows it, scrolling to it as
 	// the document first shows it, as another document replaces it, and
 	// as Anchor's value changes: a docs reader opens guide.md#install at
 	// its heading. ViewElement.ScrollToAnchor scrolls to one at any time.
@@ -143,9 +144,11 @@ type Options struct {
 	// token of a paragraph streaming in: keep what it makes.
 	InlineMath func(tex string, size float32) (InlineObject, bool)
 	// HTML, when set, makes HTML blocks from their HTML, which show as
-	// their HTML without it, and again as it changes; within text, the
-	// tags of formatting (<b>, <i>, <code>, <br>, <mark>, <sub>, …)
-	// apply, and other tags show as text.
+	// their HTML without it (except empty HTML anchor blocks such as
+	// <a id="…"></a>, which stay hidden), and again as it changes; within
+	// text, formatting tags (<b>, <i>, <code>, <br>, <mark>, <sub>, …),
+	// <img>, <picture>/<source>, and HTML anchors (<a id="…">,
+	// <a name="…">) apply, and other tags show as text.
 	HTML func(html string)
 	// Block, when set, is asked first for each block, given the view's
 	// document and the block's index, and makes the block in its place
@@ -208,10 +211,11 @@ type ViewElement struct {
 func (v *ViewElement) Revealed() ui.Reader[bool] { return v.revealed }
 
 // ScrollToAnchor scrolls the scroll containers around the view to bring
-// to their top the heading of the slug name, with or without its "#", or to the block
-// Options.AnchorBlock finds for it, and reports whether the document has
-// one. A heading still to come, as of a document streaming in, is
-// scrolled to as it shows.
+// to their top the block Options.AnchorBlock finds for name, the heading
+// of the slug name, or an HTML anchor (<a id="…"> or <a name="…">), with
+// or without its "#", and reports whether the document has one. A target
+// still to come, as of a document streaming in, is scrolled to as it
+// shows.
 func (v *ViewElement) ScrollToAnchor(name string) bool {
 	return v.st.scrollToAnchor(name)
 }
@@ -293,6 +297,13 @@ type viewState struct {
 	sb     spanBuilder
 	fade   func(src int) float32
 	notes  map[string]int
+	// noteReturn is the footnote row showing a return link, nil when none.
+	// returnFrom remembers the specific reference that opened it, and
+	// focusBack names a footnote whose return link should take focus and
+	// scroll into view as it mounts.
+	noteReturn *ui.Signal[*blockRow]
+	returnFrom footnoteOrigin
+	focusBack  *blockRow
 	// root holds the rows of the document's blocks, and notes those of
 	// its footnotes.
 	root, footnotes *blockRow
@@ -350,6 +361,13 @@ type textRow struct {
 type nestedView struct {
 	st  *viewState
 	row *blockRow
+}
+
+// footnoteOrigin remembers the particular reference that opened a footnote.
+type footnoteOrigin struct {
+	block    *blockRow
+	row      *pieceRow
+	refStart int
 }
 
 // building is the view whose blocks are being made, for the views within
@@ -558,6 +576,7 @@ func (st *viewState) update(text string, streaming bool) {
 	if st.syncHeadings != nil && (!extended || shown != len(old) || wasStreaming != st.doc.Streaming()) {
 		st.syncHeadings()
 	}
+	st.syncNoteReturn(!extended, !extended || shown != len(old) || wasStreaming != st.doc.Streaming())
 	if st.synced != nil {
 		st.synced.Set(st.pass)
 	}
@@ -650,8 +669,9 @@ type blockRow struct {
 	tab  *tableState
 	imgs *ui.Signal[[]imageRef]
 	// el is the element showing the block, once made, which anchors
-	// scroll to.
-	el ui.Element
+	// scroll to; backEl is a footnote's return link while shown.
+	el     ui.Element
+	backEl ui.Element
 	// ver changes as the block does, for Options.Block to be asked
 	// again, and seen is what the block was as ver last changed.
 	ver  *ui.Signal[int]
@@ -761,7 +781,10 @@ func (st *viewState) shows(j int) bool {
 	case b.Kind == parser.Frontmatter:
 		// Shown only by EnableFrontmatter's block, or Block.
 		return st.o.frontmatter != nil || st.o.Block != nil
-	case b.Kind == parser.Paragraph && st.doc.LineCount(j) == 0:
+	case b.Kind == parser.Paragraph && (st.doc.LineCount(j) == 0 ||
+		strings.IndexByte(st.doc.Source()[b.Start:b.End], '<') >= 0 && isEmptyHTMLAnchorPara(st.doc.Inlines(j))):
+		return false
+	case b.Kind == parser.HTMLBlock && st.o.HTML == nil && isEmptyHTMLAnchorBlock(st.doc.Lines(j)):
 		return false
 	}
 	return true
@@ -993,6 +1016,8 @@ type pieceRow struct {
 	// (link.tip) but in a fixed row.
 	link paraLink
 	tip  *ui.Signal[string]
+	// block is the block row the piece is in.
+	block *blockRow
 	// obj is the object, sz its width, height and depth, which size
 	// follows but in a fixed row, and el the element drawing it.
 	obj  mathObject
@@ -1067,6 +1092,7 @@ func (st *viewState) syncPieces(r *blockRow) {
 	from = 0
 	for k, pc := range p.pieces {
 		row := rows[k]
+		row.block = r
 		if pc.link != 0 {
 			row.link = p.links[pc.link-1]
 			if row.tip != nil {
@@ -1131,19 +1157,103 @@ func sameSpan(a, b ui.Span) bool {
 		a.ObjectWidth == b.ObjectWidth && a.ObjectHeight == b.ObjectHeight && a.ObjectDescent == b.ObjectDescent
 }
 
-// scrollToNote scrolls to the footnote of label.
-func (st *viewState) scrollToNote(label string) {
-	if i, ok := st.doc.Footnote(label); ok {
-		st.scrollToBlock(i)
+// openNote opens the footnote that reference row points to, revealing
+// its return link and focusing it.
+func (st *viewState) openNote(ref *pieceRow) {
+	i, ok := st.doc.Footnote(ref.link.note)
+	if !ok {
+		return
+	}
+	fn := st.rowOfBlock(st.footnotes, i)
+	if fn == nil {
+		return
+	}
+	st.returnFrom = footnoteOrigin{block: ref.block, row: ref, refStart: ref.link.refStart}
+	if st.noteReturn.Peek() == fn && fn.backEl.Valid() {
+		fn.backEl.Focus(ui.FocusOptions{PreventScroll: true})
+		fn.backEl.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		return
+	}
+	st.focusBack = fn
+	st.noteReturn.Set(fn)
+}
+
+// returnToRef closes the footnote's return link, scrolls back to the
+// reference that opened it, and restores keyboard focus to that reference.
+func (st *viewState) returnToRef() {
+	origin := st.returnFrom
+	st.returnFrom = footnoteOrigin{}
+	st.focusBack = nil
+	var el ui.Element
+	if origin.row != nil && origin.row.el.Valid() {
+		el = origin.row.el
+	} else if origin.block != nil && origin.block.pass == st.pass && origin.block.pieces != nil {
+		for _, p := range origin.block.pieces.Peek() {
+			if p.link.note != "" && p.link.refStart == origin.refStart && p.el.Valid() {
+				el = p.el
+				break
+			}
+		}
+	}
+	if el.Valid() {
+		el.Focus(ui.FocusOptions{PreventScroll: true})
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+	if st.noteReturn != nil {
+		st.noteReturn.Set(nil)
 	}
 }
 
+// clearNoteReturn drops the open footnote return link.
+func (st *viewState) clearNoteReturn() {
+	st.returnFrom = footnoteOrigin{}
+	st.focusBack = nil
+	if st.noteReturn != nil {
+		st.noteReturn.Set(nil)
+	}
+}
+
+// syncNoteReturn keeps the open footnote return link across incremental
+// updates while its reference and definition survive, and clears it on a
+// replacement document or when either disappears.
+func (st *viewState) syncNoteReturn(docChanged, parsed bool) {
+	if st.noteReturn == nil || st.noteReturn.Peek() == nil {
+		return
+	}
+	if docChanged || st.noteReturn.Peek().pass != st.pass {
+		st.clearNoteReturn()
+		return
+	}
+	if !parsed {
+		return
+	}
+	b := st.returnFrom.block
+	if b == nil || b.pass != st.pass || b.i >= st.doc.Len() {
+		st.clearNoteReturn()
+		return
+	}
+	for _, in := range st.doc.Inlines(b.i) {
+		if in.Kind == parser.FootnoteRef && in.Start == st.returnFrom.refStart {
+			if note, ok := st.doc.Footnote(in.Text); ok {
+				if fn := st.rowOfBlock(st.footnotes, note); fn != nil {
+					st.noteReturn.Set(fn)
+					return
+				}
+			}
+			break
+		}
+	}
+	st.clearNoteReturn()
+}
+
 // follow handles footnotes directly and gives OnLink first choice on
-// all other links.
-func (st *viewState) follow(l *paraLink) {
+// all other links: a footnote reference opens its footnote, with a link
+// back to the reference.
+func (st *viewState) follow(row *pieceRow) {
+	l := &row.link
 	switch dest := l.dest; {
 	case l.note != "":
-		st.scrollToNote(l.note)
+		st.openNote(row)
 	case st.o.OnLink != nil && st.o.OnLink(dest):
 		return
 	case strings.HasPrefix(dest, "#"):
@@ -1400,6 +1510,7 @@ func (st *viewState) piece(row *pieceRow) {
 		} else {
 			el = ui.Spans(row.spans)
 		}
+		row.el = el
 		if row.kind&pieceLink != 0 {
 			if st.th.LinkUnderline {
 				el.Style(style.Underline(true))
@@ -1446,7 +1557,7 @@ func (st *viewState) piece(row *pieceRow) {
 // linkOf makes el, words or an object, a link that row says: what a
 // click on it does, its tooltip, and its context menu.
 func (st *viewState) linkOf(el ui.Element, row *pieceRow) {
-	el.OnClick(func() { st.follow(&row.link) })
+	el.OnClick(func() { st.follow(row) })
 	if pv := st.o.Preview; pv != nil {
 		// A tip it leaves empty is the theme's, of its title or address.
 		fill := func(tip ui.Element) {
@@ -1491,7 +1602,8 @@ func (st *viewState) alert(c *ui.Context, r *blockRow) {
 				if icon := alertIcon(a); icon != nil {
 					ui.Icon(icon)
 				}
-				ui.Text(a.String()).Style(style.FontWeight(th.StrongWeight))
+				// Copied, it is the quote's marker, > [!TIP].
+				st.note(ui.Text(a.String()).Style(style.FontWeight(th.StrongWeight)), r, nil, -1)
 			})
 			st.blocks(c, r)
 		})
@@ -1740,6 +1852,9 @@ func (st *viewState) syncFootnotes() {
 		if first, _ := d.Footnote(b.Label()); first != i {
 			continue
 		}
+		if st.noteReturn == nil {
+			st.noteReturn = ui.NewSignal[*blockRow](nil)
+		}
 		row := st.rowOf(r, i)
 		if row.number == nil {
 			row.number = ui.NewSignal(0)
@@ -1751,11 +1866,32 @@ func (st *viewState) syncFootnotes() {
 	st.setKids(r, &rows)
 }
 
-// footnote makes a footnote: its number, then its blocks.
+// footnote makes a footnote: its number (and return link when opened
+// from a reference), then its blocks.
 func (st *viewState) footnote(c *ui.Context, r *blockRow) {
 	th := &st.th
 	r.el = ui.Row().Style(style.Align(style.Start), style.Padding(th.em(0.25), 0, 0, 0)).Children(func() {
-		ui.Textf("%d.", r.number).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)), style.Width(th.em(1.6)), style.NoShrink(true)).Unselectable()
+		ui.Column().Style(style.Width(th.em(1.6)), style.NoShrink(true)).Unselectable().Children(func() {
+			ui.Textf("%d.", r.number).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.875)))
+			ui.Show(func() bool { return st.noteReturn != nil && st.noteReturn.Get() == r }, func() {
+				label := l10n.In(c.Locale()).FootnoteBack()
+				link := ui.Link("↩", "").Label(label).Tooltip(label).
+					Style(style.TextColor(th.Link), style.FontSize(th.em(0.875))).
+					Unselectable().
+					OnClick(func() { st.returnToRef() })
+				r.backEl = link
+				ui.OnCleanup(func() {
+					if r.backEl == link {
+						r.backEl = ui.Element{}
+					}
+				})
+				if st.focusBack == r {
+					st.focusBack = nil
+					link.Focus(ui.FocusOptions{PreventScroll: true})
+					link.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				}
+			})
+		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.TextColor(th.Muted), style.FontSize(th.em(0.875))).Children(func() {
 			st.blocks(c, r)
 		})
@@ -1778,19 +1914,32 @@ func (st *viewState) scrollToAnchor(name string) bool {
 }
 
 // anchorNamed returns the block to scroll to for the anchor name: the one
-// Options.AnchorBlock finds, else the heading of that anchor, or -1.
+// Options.AnchorBlock finds, else the heading of that anchor, else an HTML
+// anchor (<a id="…"> or <a name="…">), or -1.
 func (st *viewState) anchorNamed(name string) int {
 	d := st.doc
 	if find := st.o.AnchorBlock; find != nil {
 		if i := find(d, name); i > 0 && i < d.Len() {
-			// A table shows its rows and cells itself.
-			for k := d.Block(i).Kind; k == parser.TableRow || k == parser.TableCell; k = d.Block(i).Kind {
-				i = d.Block(i).Parent
-			}
-			return i
+			return st.anchorBlockTarget(i)
 		}
 	}
-	return st.headingNamed(name)
+	if i := st.headingNamed(name); i >= 0 {
+		return i
+	}
+	if i := st.htmlAnchorNamed(name); i > 0 && i < d.Len() {
+		return st.anchorBlockTarget(i)
+	}
+	return -1
+}
+
+// anchorBlockTarget normalizes a block index for scrolling: a table shows
+// its rows and cells itself.
+func (st *viewState) anchorBlockTarget(i int) int {
+	d := st.doc
+	for k := d.Block(i).Kind; k == parser.TableRow || k == parser.TableCell; k = d.Block(i).Kind {
+		i = d.Block(i).Parent
+	}
+	return i
 }
 
 // scrollToBlock scrolls the containers around the view to show block i:
