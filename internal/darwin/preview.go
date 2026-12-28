@@ -134,6 +134,9 @@ func teachPreview(win id) {
 	c.AddMethod(sel("beginPreviewPanelControl:"), objc.NewIMP(func(_ id, _ objc.SEL, panel id) {
 		send(panel, "setDataSource:", uintptr(preview.source))
 		send(panel, "setDelegate:", uintptr(preview.source))
+		// It remembers where it was when it was last open, and shows
+		// the file there until it is told another.
+		send(panel, "setCurrentPreviewItemIndex:", uintptr(preview.req.Index))
 	}), "v@:@")
 	c.AddMethod(sel("endPreviewPanelControl:"), objc.NewIMP(func(self id, _ objc.SEL, panel id) {
 		send(panel, "setDataSource:", 0)
