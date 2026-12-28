@@ -471,6 +471,35 @@ func TestWebViewSlidIn(t *testing.T) {
 	}
 }
 
+// TestWebViewSlidInCovered has what lies over a web view take the pointer
+// there, on a page a pose slides in from beside the window as on the one the
+// layout puts in it.
+func TestWebViewSlidInCovered(t *testing.T) {
+	for _, at := range []float32{0, 1, 3} {
+		page := newTestWebView()
+		tt := NewTester(func() {
+			Box().Style(fill, style.Overflow(style.Clip)).Children(func() {
+				Box().Style(fill, LivePose(func() style.Transform { return style.Transform{X: at * -400} })).Children(func() {
+					Box().Style(style.Position(style.Absolute), style.Left(at*400), style.Top(0), style.Width(400), style.Height(300), style.Overflow(style.Clip)).Children(func() {
+						WebView(page).Style(style.Width(400), style.Height(300))
+						Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(100), style.Width(200), style.Height(100)).
+							OnPointer(func(PointerEvent) {})
+					})
+				})
+			})
+		}, 400, 300)
+		if p, _ := webPlaced(tt, page); len(p.Covers) != 1 || p.Covers[0] != (platform.RectF{X: 100, Y: 100, W: 200, H: 100}) {
+			t.Errorf("page %v: covers %+v, want the box over the web view", at, p.Covers)
+		}
+		if webViewAt(tt, Point{200, 150}) != nil {
+			t.Errorf("page %v: the web view takes the pointer under what lies over it", at)
+		}
+		if webViewAt(tt, Point{50, 50}) != page.n {
+			t.Errorf("page %v: the web view lost the pointer beside what lies over it", at)
+		}
+	}
+}
+
 // A press the view of the platform leaves to the content, which gets it as
 // any other, clicks the element showing the view; its keys go to the
 // handlers around it.

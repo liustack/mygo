@@ -440,11 +440,8 @@ func (w *webViews) place() {
 		if b.Empty() || clip.Empty() {
 			continue
 		}
-		covers := e.covers(we.id, clip)
-		for i, c := range covers {
-			covers[i] = rectF(posed(Rect{float32(c.X), float32(c.Y), float32(c.W), float32(c.H)}))
-		}
 		b, clip = posed(b), posed(clip)
+		covers := e.covers(we.id, clip)
 		// On whole pixels, as the hole is.
 		s := e.scale
 		px := func(r Rect) Rect {
@@ -475,16 +472,17 @@ func samePlacement(a, b platform.WebViewPlacement) bool {
 		a.Height == b.Height && a.Radii == b.Radii && a.Opacity == b.Opacity && slices.Equal(a.Covers, b.Covers)
 }
 
-// covers returns the boxes, within clip, of what paints over id and takes
-// the pointer: there the pointer is the surface's, not the page's. Those
-// inside a box already found add nothing.
+// covers returns the boxes, within clip, what shows of id, of what paints
+// over it and takes the pointer, where the poses show them: there the
+// pointer is the surface's, not the page's. Those inside a box already found
+// add nothing.
 func (e *engine) covers(id nodeID, clip Rect) []platform.RectF {
 	var out []platform.RectF
 	e.over(id, clip, func(c nodeID, cc Rect) {
 		if !e.takesPointer(c) {
 			return
 		}
-		r := e.absRect(c).Intersect(cc).Intersect(clip)
+		r := e.shownBox(c).Intersect(cc).Intersect(clip)
 		if r.Empty() {
 			return
 		}
@@ -507,7 +505,7 @@ func (e *engine) covers(id nodeID, clip Rect) []platform.RectF {
 		case l.flags&layerModal != 0:
 			r = clip
 		case l.panel != 0 && e.shown(l.panel):
-			r = e.absRect(l.panel).Intersect(clip)
+			r = e.shownBox(l.panel).Intersect(clip)
 		}
 		if !r.Empty() {
 			out = append(out, rectF(r))

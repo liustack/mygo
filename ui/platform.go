@@ -158,9 +158,9 @@ func (e *engine) rootIndex(root nodeID) int {
 	return len(e.layers) + 1
 }
 
-// over calls fn with every node painted after id, with what clips it:
-// what is inside id, the nodes after it and its ancestors, and the layers
-// above its own.
+// over calls fn with every node painted after id, with what clips it where
+// the poses show it (shownClip): what is inside id, which clip cuts, the
+// nodes after it and its ancestors, and the layers above its own.
 func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 	var walk func(c nodeID, clip Rect)
 	walk = func(c nodeID, clip Rect) {
@@ -171,7 +171,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 		fn(c, clip)
 		if n.kind != kindGroup {
 			if st := e.style(c); st.clips() {
-				clip = clip.Intersect(st.clipTo(e.absRect(c)))
+				clip = clip.Intersect(e.posedRect(c, st.clipTo(e.absRect(c))))
 				if clip.Empty() {
 					return
 				}
@@ -183,7 +183,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 	}
 	inner := clip
 	if st := e.style(id); st.clips() {
-		inner = inner.Intersect(st.clipTo(e.absRect(id)))
+		inner = inner.Intersect(e.posedRect(id, st.clipTo(e.absRect(id))))
 	}
 	for k := e.n(id).first; k != 0; k = e.n(k).next {
 		walk(k, inner)
@@ -193,7 +193,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 		for a := id; a != 0; a = e.n(a).parent {
 			root = a
 			for s := e.n(a).next; s != 0; s = e.n(s).next {
-				walk(s, e.clipOf(s))
+				walk(s, e.shownClip(s))
 			}
 		}
 	} else {
@@ -220,7 +220,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 							flat(s)
 						}
 					case e.zKey(s) > k || passed && e.zKey(s) == k:
-						walk(s, e.clipOf(s))
+						walk(s, e.shownClip(s))
 					}
 				}
 			}
