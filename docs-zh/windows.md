@@ -576,7 +576,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `UserAgentSuffix` | 附加到用户代理而不是替换它（`UserAgent` 会替换），如 `"MyApp/1.2"`；它也会附加到 `UserAgent`，`SetUserAgent` 会保留它，且会去掉首尾空格 |
 | `ContentRules` | 阻止页面加载的内容并隐藏页面一部分的规则，见[阻止内容](#阻止内容) |
 | `BackgroundThrottling` | `ThrottlingOn`（web view 自己的）或 `ThrottlingOff`，后者让页面在其窗口隐藏、最小化或被覆盖时继续运行，见[后台页面](#后台页面) |
-| `Autoplay` | `AutoplayUserGesture`（web view 自己的策略）或 `AutoplayAllow`，后者让页面在用户点击或输入之前播放可听媒体，在隐藏的窗口中也一样，见[自动播放](#自动播放) |
+| `Autoplay` | `AutoplayUserGesture`（web view 自己的策略）或 `AutoplayAllow`，后者让页面在用户点击或输入之前播放可听媒体，在隐藏的窗口中也一样，或 `AutoplaySilent`，它让页面在每个平台上都等到那时，见[自动播放](#自动播放) |
 | `HighRefreshRate` | 允许 WebKit 在 ProMotion 和高刷新率外接显示器上以高于 60 FPS 的帧率渲染，而不是将更新限制在 60 FPS 附近（macOS 通过 WebKit 私有偏好实现，`mygo_appstore` 构建中不包含；Linux 通过 WebKitGTK 2.42+ 特性开关实现；WebView2 默认已跟随显示器刷新率） |
 | `Session` | 页面的 cookie、存储和缓存的存储区，与其他会话的分开，见[会话](app.md#会话)；nil 是默认会话 |
 
@@ -747,7 +747,7 @@ mygo.NewWindow(mygo.WindowOptions{
 })
 ```
 
-这样 `play()` 会成功返回，`autoplay` 元素会带着声音开始，在窗口和 [web view](ui/web-view.md) 中都是如此。默认值 `AutoplayUserGesture` 让页面遵循其 web view 自己的策略。
+这样 `play()` 会成功返回，`autoplay` 元素会带着声音开始，在窗口和 [web view](ui/web-view.md) 中都是如此。默认值 `AutoplayUserGesture` 让页面遵循其 web view 自己的策略，在 macOS 上页面可以自己出声。`AutoplaySilent` 让页面在 macOS 上也要等用户，适合别人做的页面：它的媒体和 Web Audio 在用户点击或输入之后才出声。
 
 | | |
 |---|---|

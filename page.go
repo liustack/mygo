@@ -631,7 +631,8 @@ const (
 	// or <video> only once the user clicked or typed in the page: play()
 	// rejects with NotAllowedError before, and muted media that plays is
 	// paused again when it is unmuted. A hidden window gets no gesture, so
-	// its page can't play sound there.
+	// its page can't play sound there. WKWebView's on macOS starts it
+	// without one: AutoplaySilent asks for one there too.
 	AutoplayUserGesture Autoplay = iota
 	// AutoplayAllow lets the page start audible media on its own: play()
 	// of an unmuted element resolves, and autoplay elements start with
@@ -650,4 +651,16 @@ const (
 	//     gesture, those that keep AutoplayUserGesture too. A page that
 	//     asks after it is too late, which the log tells.
 	AutoplayAllow
+	// AutoplaySilent keeps the page from making sound on its own on every
+	// platform, for a page that is someone else's: its <audio>, <video> and
+	// Web Audio sound once the user clicked or typed in it. Video without
+	// sound plays by itself.
+	//
+	//   - macOS: WKWebViewConfiguration's
+	//     mediaTypesRequiringUserActionForPlayback set to audio.
+	//   - Elsewhere it is the web view's own policy, as
+	//     AutoplayUserGesture.
+	//
+	// WebKit takes what Eval runs for a gesture of the user.
+	AutoplaySilent
 )

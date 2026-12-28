@@ -438,11 +438,15 @@ func TestPageAutoplay(t *testing.T) {
 	for _, tt := range []struct {
 		autoplay Autoplay
 		allow    bool
-	}{{AutoplayUserGesture, false}, {AutoplayAllow, true}} {
+		silent   bool
+	}{{AutoplayUserGesture, false, false}, {AutoplayAllow, true, false}, {AutoplaySilent, false, true}} {
 		w := NewWindow(WindowOptions{Hidden: true, Page: PageOptions{Autoplay: tt.autoplay}})
 		fw := fakeWindow(w)
 		if got := fw.Opts.Autoplay; got != tt.allow {
 			t.Errorf("window with autoplay %d: Autoplay %v, want %v", tt.autoplay, got, tt.allow)
+		}
+		if got := fw.Opts.AutoplaySilent; got != tt.silent {
+			t.Errorf("window with autoplay %d: AutoplaySilent %v, want %v", tt.autoplay, got, tt.silent)
 		}
 		w.Destroy()
 	}

@@ -925,7 +925,7 @@ mygo.NewWindow(mygo.WindowOptions{
 | `UserAgentSuffix` | appended to the user agent instead of replacing it, which `UserAgent` does, such as `"MyApp/1.2"`; it appends to `UserAgent` too, and `SetUserAgent` keeps it, and leading and trailing spaces are trimmed |
 | `ContentRules` | rules that block what the page loads and hide parts of it, see [blocking content](#blocking-content) |
 | `BackgroundThrottling` | `ThrottlingOn` (the web view's own) or `ThrottlingOff`, which keeps the page running while its window is hidden, minimized or covered, see [background pages](#background-pages) |
-| `Autoplay` | `AutoplayUserGesture` (the web view's own policy) or `AutoplayAllow`, which lets the page play audible media before the user clicked or typed in it, in a hidden window too, see [autoplay](#autoplay) |
+| `Autoplay` | `AutoplayUserGesture` (the web view's own policy) or `AutoplayAllow`, which lets the page play audible media before the user clicked or typed in it, in a hidden window too, or `AutoplaySilent`, which has it wait for that on every platform, see [autoplay](#autoplay) |
 | `HighRefreshRate` | lets WebKit render above 60 FPS on ProMotion and high-refresh external displays instead of preferring updates near 60 FPS (macOS via private WebKit preferences, omitted in `mygo_appstore` builds; Linux via WebKitGTK 2.42+ features; WebView2 already follows the display's refresh rate) |
 | `Session` | the store of the page's cookies, storage and caches, apart from other sessions', see [sessions](app.md#sessions); nil is the default session |
 
@@ -1171,7 +1171,10 @@ mygo.NewWindow(mygo.WindowOptions{
 
 Then `play()` resolves and `autoplay` elements start with their sound, in
 windows and in [web views](ui/web-view.md) alike. `AutoplayUserGesture`, the
-default, leaves the page to its web view's own policy.
+default, leaves the page to its web view's own policy, which on macOS lets the
+page sound. `AutoplaySilent` has it wait for the user there too, for a page
+that is someone else's: its media and Web Audio sound once the user clicked or
+typed in it.
 
 | | |
 |---|---|

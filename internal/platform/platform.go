@@ -568,6 +568,9 @@ type WindowOptions struct {
 	// Autoplay lets the page play audible media without a user gesture
 	// (mygo.PageOptions.Autoplay).
 	Autoplay bool
+	// AutoplaySilent has the page wait for a user gesture where its web
+	// view would not ask for one, as WKWebView on macOS.
+	AutoplaySilent bool
 	// HighRefreshRate lets WebKit follow the display's refresh rate above
 	// 60 Hz instead of preferring updates near 60 FPS
 	// (mygo.PageOptions.HighRefreshRate).

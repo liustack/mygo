@@ -901,6 +901,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 		NoBackgroundThrottling: po.BackgroundThrottling == ThrottlingOff,
 		Untrusted:              po.Untrusted,
 		Autoplay:               po.Autoplay == AutoplayAllow,
+		AutoplaySilent:         po.Autoplay == AutoplaySilent,
 		HighRefreshRate:        po.HighRefreshRate,
 		SwipeNavigation:        po.SwipeNavigation,
 		PinchZoom:              po.PinchZoom,
