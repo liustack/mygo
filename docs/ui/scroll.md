@@ -509,6 +509,8 @@ A container's own bars:
   container scrolls still.
 - `Element.KeepScrollbars(true)` shows them while the content overflows,
   pointer or not.
+- `Element.FlashScrollbars()` shows them for a moment, as if the container
+  had just scrolled: a sheet that opens with more below says so.
 
 Right to left, the vertical bar runs along the left edge. A container
 clipped shorter than its own box, as a wide table or code block taller

@@ -69,6 +69,19 @@ func (e *engine) flashBars(id nodeID) {
 	}
 }
 
+// FlashScrollbars shows this scroll container's scroll bars for a moment,
+// as if it had just scrolled, where its content overflows it and a desktop
+// shows no bars at rest: a view that opens with more below says so, as
+// AppKit's flashScrollers. Called as the view is made, they show with it.
+// Scrollbars and ScrollbarAxes still hide them.
+func (el Element) FlashScrollbars() Element {
+	if id := el.node(); id != 0 {
+		el.c.e.flashBars(id)
+		el.c.e.mark(id, dirtyPaint)
+	}
+	return el
+}
+
 // armBarFlash schedules the single hold timer for the earliest pending
 // overlay scroll bar flash that is still holding.
 func (e *engine) armBarFlash() {

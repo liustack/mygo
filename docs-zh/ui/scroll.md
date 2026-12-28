@@ -262,6 +262,7 @@ t.ScrollbarStyle.Show = ui.ScrollbarsWhileScrolling
 - `Element.ScrollbarInsets(s.Pad(64, 0, 0, 0))` 让它们避开覆盖在容器边缘上的东西，比如顶部的工具栏。
 - `Element.Scrollbars(false)` 隐藏它们，`Element.ScrollbarAxes(horizontal, vertical)` 只显示其中一个；容器仍可滚动。
 - `Element.KeepScrollbars(true)` 在内容溢出时一直显示它们，不论指针在哪里。
+- `Element.FlashScrollbars()` 让它们显示片刻，就像容器刚滚动过：打开时下方还有内容的表单用它来提示。
 
 从右到左时，垂直滚动条沿左边缘。容器被裁剪得比自身盒子更矮时（例如高出视口的宽表格或代码块），横向滚动条停在可见部分的底部，拖动时仍映射整条轨道。
 

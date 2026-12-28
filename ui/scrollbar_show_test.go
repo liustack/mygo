@@ -135,3 +135,36 @@ func TestScrollbarShowOverTheme(t *testing.T) {
 		})
 	}
 }
+
+// FlashScrollbars shows the bars of a container for a moment, as it had
+// just scrolled, as it is made too; one whose content fits shows none.
+func TestFlashScrollbars(t *testing.T) {
+	thumb := style.RGB(200, 10, 20)
+	for _, c := range []struct {
+		name string
+		high float32
+		want bool
+	}{{"overflowing", 500, true}, {"fitting", 80, false}} {
+		var sc Element
+		tt := NewTester(func() {
+			sc = ScrollView().ScrollbarStyle(ScrollbarStyle{TrackWidth: 20, ThumbWidth: 8, Square: true, Flush: true, Thumb: thumb, Show: ScrollbarsWhileScrolling}).
+				Style(style.Width(100), style.Height(100)).FlashScrollbars().Children(func() {
+				Box().Style(style.Height(c.high), style.Shrink(0))
+			})
+		}, 100, 100)
+		shown := func() bool { return pixelAt(tt.Image(), 100, 90, 3) == asRGBA(thumb) }
+		if shown() != c.want {
+			t.Errorf("%s: as it is made, the bar shows: %v", c.name, !c.want)
+		}
+		passBars(tt, barFlashHold)
+		if shown() {
+			t.Errorf("%s: the bar stays", c.name)
+		}
+		sc.FlashScrollbars()
+		tt.Frame()
+		if shown() != c.want {
+			t.Errorf("%s: flashed again, the bar shows: %v", c.name, !c.want)
+		}
+		tt.Close()
+	}
+}
