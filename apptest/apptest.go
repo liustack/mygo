@@ -418,6 +418,17 @@ func ClickNotificationAction(id, action string) {
 	onMain(func() { b.ClickNotificationAction(id, action) })
 }
 
+// TypeInNotification sends text with the action (one with
+// mygo.NotificationAction.Input) of the notification with id, as the user
+// does in the system's notifications, and returns once the app's listeners
+// ran: the notification's OnInput and App.OnNotificationInput. The
+// notification is gone then, and an id of an earlier run reaches the app
+// alone, as with ClickNotificationAction.
+func TypeInNotification(id, action, text string) {
+	b := backend()
+	onMain(func() { b.TypeInNotification(id, action, text) })
+}
+
 // FailNotifications makes the notifications the app shows from now on
 // fail with err, as when the user did not allow them
 // (mygo.ErrNotificationsDenied); nil lets them through again.

@@ -198,6 +198,32 @@ func TestClickNotificationAction(t *testing.T) {
 	}
 }
 
+// TestTypeInNotification: text typed on a notification reaches the app,
+// and the notification is gone.
+func TestTypeInNotification(t *testing.T) {
+	apptest.Reset()
+	mygo.ClearNotifications()
+	reply := mygo.NotificationAction{ID: "reply", Title: "Reply", Input: true, InputPlaceholder: "Message", InputButton: "Send"}
+	n := mygo.NewNotification(mygo.NotificationOptions{ID: "msg/4", Title: "Grace", Actions: []mygo.NotificationAction{reply}})
+	var got []string
+	n.OnInput(func(action, text string) { got = append(got, "notification "+action+" "+text) })
+	off := mygo.App.OnNotificationInput(func(id, action, text string) { got = append(got, "app "+id+" "+action+" "+text) })
+	defer off()
+	if err := n.Show(); err != nil {
+		t.Fatal(err)
+	}
+	if shown := apptest.Notifications(); len(shown) != 1 || !slices.Equal(shown[0].Actions, []mygo.NotificationAction{reply}) {
+		t.Fatalf("notifications %+v", shown)
+	}
+	apptest.TypeInNotification("msg/4", "reply", "Yes")
+	if want := []string{"notification reply Yes", "app msg/4 reply Yes"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if shown := apptest.Notifications(); len(shown) != 0 {
+		t.Errorf("notifications after the reply %+v", shown)
+	}
+}
+
 // TestFailNotifications: the app sees notifications refused.
 func TestFailNotifications(t *testing.T) {
 	a := start(t)

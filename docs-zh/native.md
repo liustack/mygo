@@ -120,7 +120,26 @@ mygo.NewNotification(mygo.NotificationOptions{
 }).Show()
 ```
 
-macOS 把这些操作显示为通知的按钮，`Destructive` 操作显示为红色；对于 `Foreground` 操作它会激活应用，对于任何操作它都会启动未在运行的应用。Linux 把这些操作交给桌面的通知服务，由它在能显示的地方显示为按钮；`Foreground` 操作的监听器会拿到激活令牌，可以像单击时一样用它把窗口带到前面。Windows（其通知区域气泡没有按钮）和浏览器会忽略操作。iOS 像 macOS 一样显示它们，Android 把它们显示为通知的操作按钮，`Destructive` 操作与其他操作看起来一样。在手机上，`Foreground` 操作会打开应用；其他操作会在后台启动未在运行的应用而不显示它，系统可能在监听器运行后不久就结束它：耗时更长的工作要在监听器中持有 `Power.KeepRunning`。单击和操作的监听器在主线程上运行。`NewNotification` 复制它们，去掉 `ID` 或 `Title` 为空的操作以及 `ID` 与前面某个操作相同的操作，并保留前三个。
+macOS 把这些操作显示为通知的按钮，`Destructive` 操作显示为红色；对于 `Foreground` 操作它会激活应用，对于任何操作它都会启动未在运行的应用。Linux 把这些操作交给桌面的通知服务，由它在能显示的地方显示为按钮；`Foreground` 操作的监听器会拿到激活令牌，可以像单击时一样用它把窗口带到前面。Windows（其通知区域气泡没有按钮）和浏览器会忽略操作。iOS 像 macOS 一样显示它们，Android 把它们显示为通知的操作按钮，`Destructive` 操作与其他操作看起来一样。在手机上，`Foreground` 操作会打开应用；其他操作会在后台启动未在运行的应用而不显示它，系统可能在监听器运行后不久就结束它：耗时更长的工作要在监听器中持有 `Power.KeepRunning`。单击和操作的监听器在主线程上运行。`NewNotification` 复制它们，去掉 `ID` 或 `Title` 为空的操作以及 `ID` 与前面某个操作相同的操作，并保留前三个，以及它们之外第一个带 `Input` 的操作。
+
+带 `Input` 的操作会接收文字，例如对一条消息的回复：它的按钮在通知上打开一个文本框，用户从那里发送的内容会到达通知的 `OnInput` 和 `App.OnNotificationInput`，不会到达操作的监听器。文字与输入的一致，也可能为空。只有 macOS 有这样的文本框；其他平台会去掉这个操作。与按钮一样，此时通知已经消失，未在运行的应用会被启动：
+
+```go
+mygo.App.OnNotificationInput(func(id, action, text string) {
+	if action == "answer" {
+		sendReply(id, text)
+	}
+})
+
+mygo.NewNotification(mygo.NotificationOptions{
+	ID:    msg.ID,
+	Title: msg.From,
+	Body:  msg.Text,
+	Actions: []mygo.NotificationAction{
+		{ID: "answer", Title: "Reply", Input: true, InputPlaceholder: "Message", InputButton: "Send"},
+	},
+}).Show()
+```
 
 `Image` 在通知中显示一张图像，即 PNG 或 JPEG 的字节，例如刚开始播放的曲目的封面。macOS 会把它作为缩略图附上，通知展开时缩略图随之变大；Linux 把它的像素交给桌面的通知服务，并缩小到 256 像素以内；Windows 把它显示为气泡的大图标，代替应用的图标。系统无法解码的图像会使通知不显示图像。`NewNotification` 复制它，因此应用可以重用自己的缓冲区；MyGo 不获取远程图像：
 
@@ -639,7 +658,7 @@ func TestArchive(t *testing.T) {
 ```
 
 - **对话框。** `AnswerOpen`、`AnswerSave` 和 `AnswerMessage` 回答下一个同类对话框，每个对话框调用一次，按顺序使用；没有回答的对话框会被取消，消息对话框则如同按下 Escape，选择它的 `CancelButton`。`Dialogs` 返回显示过的对话框，每个都带有它显示时的选项（`Open`、`Save` 或 `Message`，包括其 `Parent`），以及是否得到了回答。
-- **通知。** `Notifications` 按顺序返回已显示且未关闭的通知及其 ID；`ClickNotification(id)` 像用户一样单击其中一个，并在应用的 `OnClick` 和 `App.OnNotificationClick` 监听器运行后返回；应用没有显示过的 ID 视为之前某次运行留下的通知。`ClickNotificationAction(id, action)` 点按其中一个通知的某个操作，该通知随之消失，并在 `OnAction` 和 `App.OnNotificationAction` 运行后返回。`FailNotifications(mygo.ErrNotificationsDenied)` 让通知被拒绝。
+- **通知。** `Notifications` 按顺序返回已显示且未关闭的通知及其 ID；`ClickNotification(id)` 像用户一样单击其中一个，并在应用的 `OnClick` 和 `App.OnNotificationClick` 监听器运行后返回；应用没有显示过的 ID 视为之前某次运行留下的通知。`ClickNotificationAction(id, action)` 点按其中一个通知的某个操作，该通知随之消失，并在 `OnAction` 和 `App.OnNotificationAction` 运行后返回；`TypeInNotification(id, action, text)` 用其中带 `Input` 的操作发送文字，到达 `OnInput` 和 `App.OnNotificationInput`。`FailNotifications(mygo.ErrNotificationsDenied)` 让通知被拒绝。
 - **文件管理器。** `Revealed` 记录 `Shell.RevealItem` 请求定位的绝对路径和 `Shell.ShowItemInFolder` 收到的原始路径。`FailReveals(err)` 让 `RevealItem` 返回指定错误，调用 `FailReveals(nil)` 可恢复正常响应。
 - **应用启动。** `Launches` 记录路径和选项，不会真的启动应用。`NewProcess` 表示是否请求了新进程。
 - **其余部分。** `Badge` 是 `App.SetBadgeCount` 和 `App.Dock.SetBadge` 显示在图标上的文本，`OpenedURLs` 是 `Shell.OpenExternal` 打开的 URL，`Trashed` 是 `Shell.TrashItem` 的路径（文件留在原处），`Windows` 是应用创建过的窗口，包括已关闭的。

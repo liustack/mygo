@@ -990,10 +990,14 @@ const notifyActionPrefix = "mygo-action:"
 // notifyActions returns the action list of Notify: keys and labels in
 // turn, "default" first, which the server invokes on a click on the
 // notification, then the notification's actions, whose keys
-// notifyActionPrefix starts.
+// notifyActionPrefix starts. The bus has no field for the text of one with
+// Input, which is left out.
 func notifyActions(actions []platform.NotificationAction) []string {
 	list := []string{"default", "Open"}
 	for _, a := range actions {
+		if a.Input {
+			continue
+		}
 		list = append(list, notifyActionPrefix+a.ID, a.Title)
 	}
 	return list

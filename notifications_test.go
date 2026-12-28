@@ -436,6 +436,74 @@ func TestNotificationActionsShown(t *testing.T) {
 	}
 }
 
+// TestNotificationInput: what the user types into an action with Input
+// reaches the notification's OnInput, then App.OnNotificationInput with the
+// notification's ID, and is neither a click nor a tap of a button. The
+// notification is gone.
+func TestNotificationInput(t *testing.T) {
+	var got []string
+	off := App.OnNotificationInput(func(id, action, text string) { got = append(got, "app "+id+" "+action+" "+text) })
+	defer off()
+	offAction := App.OnNotificationAction(func(id, action string) { got = append(got, "app action "+id+" "+action) })
+	defer offAction()
+	offClick := App.OnNotificationClick(func(id string) { got = append(got, "app click "+id) })
+	defer offClick()
+	n := showNotification(t, NotificationOptions{ID: "chat/7", Title: "Ada", Actions: []NotificationAction{
+		{ID: "read", Title: "Mark as read"},
+		{ID: "reply", Title: "Reply", Input: true, InputPlaceholder: "Message", InputButton: "Send"},
+	}})
+	n.OnInput(func(action, text string) { got = append(got, "notification "+action+" "+text) })
+	n.OnAction(func(action string) { got = append(got, "notification action "+action) })
+	onMain(func() { fb.TypeInNotification("chat/7", "reply", "On my way") })
+	if want := []string{"notification reply On my way", "app chat/7 reply On my way"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if fb.Notification("chat/7") != nil {
+		t.Error("the notification stayed after its reply")
+	}
+	notifications.Lock()
+	_, held := notifications.byID["chat/7"]
+	notifications.Unlock()
+	if held {
+		t.Error("the core still holds the notification after its reply")
+	}
+
+	// One of an earlier run reaches App.OnNotificationInput alone.
+	got = nil
+	onMain(func() { fb.TypeInNotification("chat/earlier-run", "reply", "Yes") })
+	if want := []string{"app chat/earlier-run reply Yes"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestNewNotificationInput: an action with Input has a place of its own
+// beside the 3 buttons, in the order given, and only the first is kept. The
+// backend is given all of it.
+func TestNewNotificationInput(t *testing.T) {
+	reply := NotificationAction{ID: "reply", Title: "Reply", Input: true, InputPlaceholder: "Message", InputButton: "Send"}
+	showNotification(t, NotificationOptions{ID: "input-shown", Actions: []NotificationAction{
+		{ID: "a", Title: "A"},
+		{ID: "b", Title: "B"},
+		{ID: "c", Title: "C"},
+		{ID: "d", Title: "D"},
+		reply,
+		{ID: "again", Title: "Again", Input: true},
+	}})
+	showNotification(t, NotificationOptions{ID: "input-plain", Actions: []NotificationAction{{ID: "reply", Title: "Reply", Input: true}}})
+	if got := fb.Notification("input-plain").Actions[0].InputButton; got != "Reply" {
+		t.Errorf("without a label the text is sent with %q, want the action's title", got)
+	}
+	want := []platform.NotificationAction{
+		{ID: "a", Title: "A"},
+		{ID: "b", Title: "B"},
+		{ID: "c", Title: "C"},
+		platform.NotificationAction(reply),
+	}
+	if got := fb.Notification("input-shown").Actions; !slices.Equal(got, want) {
+		t.Errorf("actions %+v, want %+v", got, want)
+	}
+}
+
 // TestNewNotificationActions: NewNotification copies the actions, leaves
 // out those without an ID or Title and those whose ID an earlier one has,
 // and keeps the first 3 of the rest.

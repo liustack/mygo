@@ -186,7 +186,32 @@ soon after the listeners ran: work that takes longer holds
 `Power.KeepRunning`, from the listener. Listeners of clicks and actions run
 on the main thread.
 `NewNotification` copies them, leaves out an action whose `ID` or `Title`
-is empty or whose `ID` an earlier one has, and keeps the first three.
+is empty or whose `ID` an earlier one has, and keeps the first three, and
+the first with `Input` beside them.
+
+An action with `Input` takes text, such as a reply to a message: its button
+opens a text field on the notification, and what the user sends from there
+reaches the notification's `OnInput` and `App.OnNotificationInput`, and no
+listener of actions. The text is as typed, and may be empty. Only macOS has
+such a field; the other platforms leave the action out. As with a button,
+the notification is gone then, and an app that is not running is launched:
+
+```go
+mygo.App.OnNotificationInput(func(id, action, text string) {
+	if action == "answer" {
+		sendReply(id, text)
+	}
+})
+
+mygo.NewNotification(mygo.NotificationOptions{
+	ID:    msg.ID,
+	Title: msg.From,
+	Body:  msg.Text,
+	Actions: []mygo.NotificationAction{
+		{ID: "answer", Title: "Reply", Input: true, InputPlaceholder: "Message", InputButton: "Send"},
+	},
+}).Show()
+```
 
 `Image` shows an image with the notification, the bytes of a PNG or JPEG,
 such as the cover of the track that started playing. macOS attaches it,
@@ -1133,7 +1158,9 @@ func TestArchive(t *testing.T) {
   listeners ran, and an ID the app did not show is one of an earlier run.
   `ClickNotificationAction(id, action)` taps an action of one, which is
   gone then, and returns once `OnAction` and `App.OnNotificationAction`
-  ran. `FailNotifications(mygo.ErrNotificationsDenied)` has them refused.
+  ran, and `TypeInNotification(id, action, text)` sends text with one that
+  has `Input`, to `OnInput` and `App.OnNotificationInput`.
+  `FailNotifications(mygo.ErrNotificationsDenied)` has them refused.
 - **File manager.** `Revealed` records requests from `Shell.RevealItem`
   (absolute paths) and `Shell.ShowItemInFolder` (paths as given).
   `FailReveals(err)` makes `RevealItem` report an error until

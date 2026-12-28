@@ -730,6 +730,13 @@ func (b *Backend) ClickNotificationAction(id, action string) {
 	b.h.NotificationAction(id, action)
 }
 
+// TypeInNotification reports the text the user sent with an action of a
+// notification that has Input, as ClickNotificationAction reports a tap.
+func (b *Backend) TypeInNotification(id, action, text string) {
+	b.RemoveNotification(id)
+	b.h.NotificationInput(id, action, text)
+}
+
 // Window is a fake native window. Scripts evaluated in it are recorded.
 type Window struct {
 	b    *Backend

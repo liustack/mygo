@@ -93,6 +93,7 @@ func registerNotificationDelegate() {
 		method("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", func(self id, _ objc.SEL, center, resp id, handler uintptr) {
 			ident := goString(send(send(send(send(resp, "notification"), "request"), "identifier"), "self"))
 			action := goString(send(resp, "actionIdentifier"))
+			text, typed := typedText(resp)
 			theBackend.runOnMain(func() {
 				switch {
 				case action == unDefaultActionIdentifier:
@@ -100,12 +101,21 @@ func registerNotificationDelegate() {
 				case action == unDismissActionIdentifier:
 				case notificationActionResponse != nil:
 					// One of the notification's actions (notify_actions.go).
-					notificationActionResponse(ident, action)
+					notificationActionResponse(ident, action, text, typed)
 				}
 			})
 			callBlock(handler)
 		}),
 	})
+}
+
+// typedText returns the text of a response to an action that takes some, a
+// UNTextInputNotificationResponse.
+func typedText(resp id) (text string, typed bool) {
+	if !sendBool(resp, "isKindOfClass:", uintptr(class("UNTextInputNotificationResponse"))) {
+		return "", false
+	}
+	return goString(send(resp, "userText")), true
 }
 
 func (b *Backend) NotificationsSupported() bool {

@@ -126,6 +126,7 @@ func (a *app) NotificationAction(id, action string) {
 	a.actions = append(a.actions, id+" "+action)
 	a.mu.Unlock()
 }
+func (a *app) NotificationInput(id, action, text string) {}
 
 // startBackend runs a backend with a fake host, its loop on a goroutine of its
 // own, the main thread, and returns them once the app is ready.

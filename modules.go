@@ -1471,11 +1471,12 @@ type NotificationOptions struct {
 	// iOS shows them as macOS does, with categories of the same names.
 	// Android adds them to the notification as its action buttons.
 	// Windows, whose notification-area balloons have no buttons, and
-	// browsers ignore them.
+	// browsers ignore them. One with Input takes text, on macOS alone.
 	//
 	// NewNotification copies them, leaves out an action whose ID or Title
 	// is empty or whose ID an earlier one has, and keeps the first 3 of
-	// the rest, as phones show no more.
+	// the rest, as phones show no more, and the first with Input beside
+	// them.
 	Actions []NotificationAction
 }
 
@@ -1508,6 +1509,18 @@ type NotificationAction struct {
 	// the systems that show such buttons apart: macOS and iOS show its
 	// title in red. Linux and Android ignore it.
 	Destructive bool
+	// Input makes the action take a line of text, such as a reply to a
+	// message: its button opens a text field on the notification, and what
+	// the user sends reaches Notification.OnInput and
+	// App.OnNotificationInput with the action's ID, not the listeners of
+	// actions. Only macOS has it; other platforms leave the action out, as
+	// a button without the field could not give the text.
+	Input bool
+	// InputPlaceholder is shown in the empty field.
+	InputPlaceholder string
+	// InputButton is the label of the button that sends the text; empty
+	// uses Title.
+	InputButton string
 }
 
 // NotificationLevel is how much a notification interrupts the user, as
@@ -1564,6 +1577,7 @@ type Notification struct {
 	opts     NotificationOptions
 	onClick  listeners[func()]
 	onAction listeners[func(string)]
+	onInput  listeners[func(string, string)]
 }
 
 var notifications struct {
@@ -1652,15 +1666,22 @@ func NewNotification(opts NotificationOptions) *Notification {
 
 // notificationActions returns a copy of actions without those whose ID or
 // Title is empty or whose ID an earlier one has, the first
-// maxNotificationActions of them.
+// maxNotificationActions of them and the first with Input.
 func notificationActions(actions []NotificationAction) []NotificationAction {
 	var out []NotificationAction
+	buttons, inputs := 0, 0
 	for _, a := range actions {
-		if len(out) == maxNotificationActions {
-			break
+		if a.Input && inputs == 1 || !a.Input && buttons == maxNotificationActions {
+			continue
 		}
 		if a.ID == "" || a.Title == "" || slices.ContainsFunc(out, func(b NotificationAction) bool { return b.ID == a.ID }) {
 			continue
+		}
+		if a.Input {
+			inputs++
+			a.InputButton = cmp.Or(a.InputButton, a.Title)
+		} else {
+			buttons++
 		}
 		out = append(out, a)
 	}
@@ -1816,20 +1837,46 @@ func (n *Notification) OnAction(fn func(action string)) (off func()) {
 	return n.onAction.add(fn, false)
 }
 
-// notificationAction reports the user's tap of an action: the
-// notification is gone, and a Notification showing its ID again is a new
-// one, which Close of this one must not remove.
+// OnInput is called with the ID of the action with Input
+// (NotificationAction.Input) and the text, as the user typed it, empty
+// too, that they send from the notification, which is gone then, as after
+// OnAction.
+func (n *Notification) OnInput(fn func(action, text string)) (off func()) {
+	return n.onInput.add(fn, false)
+}
+
+// notificationAction reports the user's tap of an action.
 func notificationAction(id, action string) {
-	notifications.Lock()
-	n := notifications.byID[id]
-	delete(notifications.byID, id)
-	notifications.Unlock()
-	if n != nil {
+	if n := actedOn(id); n != nil {
 		fire1(&n.onAction, action)
 	}
 	for _, fn := range App.onNotificationAction.snapshot() {
 		fn(id, action)
 	}
+}
+
+// notificationInput reports the text the user sent with an action.
+func notificationInput(id, action, text string) {
+	if n := actedOn(id); n != nil {
+		for _, fn := range n.onInput.snapshot() {
+			fn(action, text)
+		}
+	}
+	for _, fn := range App.onNotificationInput.snapshot() {
+		fn(id, action, text)
+	}
+}
+
+// actedOn returns the notification the user used an action of, nil for one
+// of an earlier run, and lets go of it: it is gone, and a Notification
+// showing its ID again is a new one, which Close of this one must not
+// remove.
+func actedOn(id string) *Notification {
+	notifications.Lock()
+	defer notifications.Unlock()
+	n := notifications.byID[id]
+	delete(notifications.byID, id)
+	return n
 }
 
 func notificationClicked(id string) {

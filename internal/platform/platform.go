@@ -302,6 +302,9 @@ type AppHandler interface {
 	// notification with id; the notification is gone, removed by the
 	// system or by the backend.
 	NotificationAction(id, action string)
+	// NotificationInput reports the text the user sent with an action with
+	// Input, instead of NotificationAction.
+	NotificationInput(id, action, text string)
 	// MediaCommand reports a media key or a remote command for what
 	// NowPlaying shows; position is where MediaSeek asks to go.
 	MediaCommand(cmd MediaCommand, position time.Duration)
@@ -1909,8 +1912,8 @@ type Notification struct {
 	// it gives one.
 	Image  []byte
 	Sender *NotificationSender
-	// Actions are the notification's buttons, at most 3, each with an ID
-	// and Title of its own (the core checks them).
+	// Actions are the notification's buttons, at most 3 and one with Input,
+	// each with an ID and Title of its own (the core checks them).
 	Actions []NotificationAction
 }
 
@@ -1920,6 +1923,11 @@ type NotificationAction struct {
 	ID, Title   string
 	Foreground  bool
 	Destructive bool
+	// Input makes the button open a text field, with a placeholder and a
+	// button that sends the text. A backend without such a field leaves the
+	// action out.
+	Input                         bool
+	InputPlaceholder, InputButton string
 }
 
 // NotificationLevel is how much a notification interrupts the user, in

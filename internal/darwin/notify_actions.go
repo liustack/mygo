@@ -27,7 +27,7 @@ import (
 var (
 	notificationCategory       func(content id, actions []platform.NotificationAction)
 	awaitNotificationCategory  func(b *Backend, n *platform.Notification, content id, done func(error)) bool
-	notificationActionResponse func(ident, action string)
+	notificationActionResponse func(ident, action, text string, typed bool)
 )
 
 // LinkNotificationActions links the code of notifications' actions, when
@@ -39,10 +39,15 @@ func LinkNotificationActions() {
 	notificationActionResponse = actionResponse
 }
 
-// actionResponse reports the user's tap of an action of a notification.
-// The system removes the notification as a rule; it makes sure.
-func actionResponse(ident, action string) {
+// actionResponse reports the user's tap of an action of a notification, or
+// the text typed with one. The system removes the notification as a rule;
+// it makes sure.
+func actionResponse(ident, action, text string, typed bool) {
 	theBackend.RemoveNotification(ident)
+	if typed {
+		theBackend.h.NotificationInput(ident, action, text)
+		return
+	}
 	theBackend.h.NotificationAction(ident, action)
 }
 
@@ -73,6 +78,12 @@ func categoryIdentifier(actions []platform.NotificationAction) string {
 		h.Write([]byte{0})
 		h.Write([]byte(a.Title))
 		h.Write([]byte{0, byte(actionOptions(a))})
+		if a.Input {
+			h.Write([]byte(a.InputPlaceholder))
+			h.Write([]byte{0})
+			h.Write([]byte(a.InputButton))
+			h.Write([]byte{0, 1})
+		}
 	}
 	return "mygo.actions." + strconv.FormatUint(h.Sum64(), 36)
 }
@@ -100,6 +111,11 @@ func setCategory(content id, actions []platform.NotificationAction) {
 	if categories[ident] == 0 {
 		buttons := make([]id, len(actions))
 		for i, a := range actions {
+			if a.Input {
+				buttons[i] = send(class("UNTextInputNotificationAction"), "actionWithIdentifier:title:options:textInputButtonTitle:textInputPlaceholder:",
+					uintptr(nsString(a.ID)), uintptr(nsString(a.Title)), actionOptions(a), uintptr(nsString(a.InputButton)), uintptr(nsString(a.InputPlaceholder)))
+				continue
+			}
 			buttons[i] = send(class("UNNotificationAction"), "actionWithIdentifier:title:options:",
 				uintptr(nsString(a.ID)), uintptr(nsString(a.Title)), actionOptions(a))
 		}

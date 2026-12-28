@@ -25,6 +25,11 @@ func TestNotifyActions(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("actions: %q, want %q", got, want)
 	}
+	// A button could not give the text one with Input asks for.
+	got = notifyActions([]platform.NotificationAction{{ID: "reply", Title: "Reply", Input: true}, {ID: "read", Title: "Mark as read"}})
+	if want := []string{"default", "Open", "mygo-action:read", "Mark as read"}; !slices.Equal(got, want) {
+		t.Errorf("actions with one for text: %q, want %q", got, want)
+	}
 }
 
 // TestNotificationActionInvoked: ActionInvoked with an action's key is the

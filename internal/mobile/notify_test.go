@@ -38,6 +38,7 @@ func TestNotificationActions(t *testing.T) {
 			{ID: "read", Title: "Mark as read"},
 			{ID: "reply", Title: "Reply", Foreground: true},
 			{ID: "delete", Title: "Delete", Destructive: true},
+			{ID: "type", Title: "Type", Input: true}, // no host takes text yet: left out
 		}}, func(err error) { shown <- err })
 	})
 	m := wait.For(t, "the Notify call", got)
