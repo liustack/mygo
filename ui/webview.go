@@ -179,8 +179,11 @@ type webViews struct {
 	// views are the views of the platform NativeView showed.
 	views []*platformView
 	// moved is the engine's count of moves the placements were made at,
-	// and dirty says they must be made again all the same.
+	// and tree that of the nodes that came and went: one gone moves no box,
+	// and may have lain over a web view. dirty says they must be made again
+	// all the same.
 	moved uint32
+	tree  uint64
 	dirty bool
 	// placed is what the window was last told.
 	placed []platform.WebViewPlacement
@@ -362,13 +365,14 @@ func (e *engine) holeRadii(id nodeID, r Rect, scale float32) [4]float32 {
 
 // place tells the window where the frame shows its web views, in the
 // order they paint, unless it is where the last frame showed them. Only
-// frames that moved boxes make the placements again.
+// frames that moved boxes, or took some in or out, make the placements
+// again.
 func (w *webViews) place() {
 	e := w.e
 	if len(w.views) > 0 {
 		w.views = slices.DeleteFunc(w.views, func(p *platformView) bool { return p.gone })
 	}
-	if !w.dirty && w.moved == e.moved {
+	if !w.dirty && w.moved == e.moved && w.tree == e.treeGen {
 		// Nothing moved; a web view destroyed, given to another window,
 		// or whose swap chain resized since makes placement run again.
 		for _, we := range w.shown {
@@ -388,7 +392,7 @@ func (w *webViews) place() {
 			return
 		}
 	}
-	w.dirty, w.moved = false, e.moved
+	w.dirty, w.moved, w.tree = false, e.moved, e.treeGen
 	h, ok := e.host.(webHost)
 	if !ok {
 		return

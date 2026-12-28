@@ -500,6 +500,33 @@ func TestWebViewSlidInCovered(t *testing.T) {
 	}
 }
 
+// TestWebViewUncovered has a web view take the pointer again where what lay
+// over it went, which moved no box.
+func TestWebViewUncovered(t *testing.T) {
+	page := newTestWebView()
+	on := NewSignal(false)
+	tt := NewTester(func() {
+		Box().Style(fill).Children(func() {
+			WebView(page).Style(fill)
+			Show(on.Get, func() {
+				Box().Style(style.Position(style.Absolute), style.Insets(0)).OnPointer(func(PointerEvent) {})
+			})
+		})
+	}, 400, 300)
+	for range 2 {
+		if webViewAt(tt, Point{200, 150}) != page.n {
+			t.Fatal("the web view does not take the pointer with nothing over it")
+		}
+		on.Set(true)
+		tt.Frame()
+		if webViewAt(tt, Point{200, 150}) != nil {
+			t.Fatal("the web view takes the pointer under what lies over it")
+		}
+		on.Set(false)
+		tt.Frame()
+	}
+}
+
 // A press the view of the platform leaves to the content, which gets it as
 // any other, clicks the element showing the view; its keys go to the
 // handlers around it.
